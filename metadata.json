@@ -1,0 +1,8 @@
+{
+  "name": "InspireMinds – Personal Growth Framework",
+  "description": "A mobile-first personal growth framework demo helping participants explore activities, build practices, and track progress privately on their device.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
