@@ -17,6 +17,25 @@ import {
   getPublishedActivities,
   getPublishedPractices,
 } from '../contentStore.js';
+import {
+  PAUSE_BEFORE_SCROLL_ACTIVITY_ID,
+  PAUSE_BEFORE_SCROLL_OPTIONS,
+  getPauseScrollOptionById,
+  loadDiscoveryState,
+  saveDiscoveryState,
+} from '../discoverySession.js';
+import {
+  getOutcomeForChoiceIndex,
+  resolveOutcomeMapping,
+} from '../outcomeMappings.js';
+import {
+  PauseBeforeYouScrollFlow,
+  type PauseScrollDiscoveryState,
+} from './PauseBeforeYouScrollFlow';
+import {
+  PracticeRecommendationScreen,
+  type ActiveOutcomeContext,
+} from './PracticeRecommendationScreen';
 import type {
   ActivityRecord,
   ExperimentConfig,
@@ -26,6 +45,19 @@ import type {
 interface ActivitiesScreenProps {
   onBackHome: () => void;
   onOpenPractice: (practiceId: string) => void;
+  onStartMappedPractice?: (
+    practiceId: string,
+    context: ActiveOutcomeContext
+  ) => void;
+  onExplorePractices?: () => void;
+}
+
+interface RecommendationTarget {
+  activity: ActivityRecord;
+  selectedChoice: string;
+  outcomeId: string;
+  outcomeLabel: string;
+  reflectionNote: string;
 }
 
 interface ExperimentRoundState {
@@ -50,6 +82,35 @@ const DEFAULT_EXPERIMENT_CONFIG: ExperimentConfig = {
     'This interactive simulation is for self-reflection only. It does not measure actual concentration or produce scientific results.',
 };
 
+const EXAM_HALL_OUTCOMES: Record<
+  number,
+  { outcome: string; reflection: string }
+> = {
+  0: {
+    outcome:
+      'Starting quickly can happen when the clock feels loud. There is no right or wrong choice—noticing the rush is a helpful first step.',
+    reflection:
+      'What happens to your clarity when pressure rises in an exam?',
+  },
+  1: {
+    outcome:
+      'Taking a brief, comfortable pause gives your attention a moment to settle before choosing how to begin.',
+    reflection:
+      'Which gentle grounding cue could you use if you face a moment like Ananya’s?',
+  },
+  2: {
+    outcome:
+      'Moving temporarily to another question is one calm way to pace yourself and return with fresh eyes.',
+    reflection:
+      'How might pausing or switching questions change how you approach the rest of the paper?',
+  },
+};
+
+const JOURNEY_LABELS: Record<string, string> = {
+  act_pause_before_scroll: 'Journey 1: Phone Usage & Study Focus',
+  act_exam_hall_moment: 'Journey 2: Exam Anxiety & Confidence',
+};
+
 const STUDY_PASSAGE =
   'Notice how your eyes move along this short paragraph: small interruptions often pull attention away for longer than the notification itself, because returning to a train of thought takes a brief mental reset.';
 
@@ -68,6 +129,8 @@ function createDefaultRoundState(): ExperimentRoundState {
 export function ActivitiesScreen({
   onBackHome,
   onOpenPractice,
+  onStartMappedPractice,
+  onExplorePractices,
 }: ActivitiesScreenProps) {
   const activities: ActivityRecord[] = getPublishedActivities();
   const practices: PracticeRecord[] = getPublishedPractices();
@@ -83,9 +146,29 @@ export function ActivitiesScreen({
   const [quizSelections, setQuizSelections] = useState<Record<string, number>>(
     {}
   );
+  const [reflectionNotes, setReflectionNotes] = useState<Record<string, string>>(
+    {}
+  );
+  const [recommendationTarget, setRecommendationTarget] =
+    useState<RecommendationTarget | null>(null);
+  const [dismissedInlineRecs, setDismissedInlineRecs] = useState<
+    Record<string, boolean>
+  >({});
   const [experimentStates, setExperimentStates] = useState<
     Record<string, ExperimentRoundState>
   >({});
+  const [discoveryState, setDiscoveryState] = useState<PauseScrollDiscoveryState>(
+    () => loadDiscoveryState()
+  );
+
+  const updateDiscoveryState = (
+    updater: (prev: PauseScrollDiscoveryState) => PauseScrollDiscoveryState
+  ) => {
+    setDiscoveryState((prev) => {
+      const next = updater(prev);
+      return saveDiscoveryState(next);
+    });
+  };
 
   const activeExperimentId = Object.keys(experimentStates).find(
     (id) => experimentStates[id]?.running
@@ -231,6 +314,165 @@ export function ActivitiesScreen({
     });
   };
 
+  const handleStartFromRecommendation = (
+    practiceId: string,
+    context: ActiveOutcomeContext
+  ) => {
+    if (onStartMappedPractice) {
+      onStartMappedPractice(practiceId, context);
+    } else {
+      onOpenPractice(practiceId);
+    }
+  };
+
+  const handleExploreAllPractices = () => {
+    if (onExplorePractices) {
+      onExplorePractices();
+    } else {
+      onBackHome();
+    }
+  };
+
+  const openRecommendationForChoice = (
+    activity: ActivityRecord,
+    choiceIndex: number,
+    selectedChoice: string
+  ) => {
+    const outcome = getOutcomeForChoiceIndex(activity, choiceIndex);
+    const outcomeId = outcome?.outcomeId ?? `${activity.id}_choice_${choiceIndex}`;
+    const outcomeLabel = outcome?.outcomeLabel ?? selectedChoice;
+    const noteKey = `${activity.id}:${outcomeId}`;
+    setRecommendationTarget({
+      activity,
+      selectedChoice,
+      outcomeId,
+      outcomeLabel,
+      reflectionNote: reflectionNotes[noteKey] ?? '',
+    });
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  if (recommendationTarget) {
+    const resolution = resolveOutcomeMapping(
+      recommendationTarget.activity.id,
+      recommendationTarget.outcomeId,
+      practices
+    );
+    const explanation = resolution.mapping?.explanation ?? null;
+
+    let relatedPractice: PracticeRecord | null = null;
+    let relatedPracticeLabel = 'Related practice';
+    if (recommendationTarget.activity.id === 'act_exam_hall_moment') {
+      const journalPractice =
+        practiceById.get('prac_three_line_journal') ?? null;
+      const groundingPractice =
+        practiceById.get('prac_grounding_breathing') ?? null;
+      if (resolution.practice?.id === 'prac_grounding_breathing') {
+        relatedPractice = journalPractice;
+        relatedPracticeLabel = 'Related reflection practice';
+      } else if (resolution.practice?.id === 'prac_three_line_journal') {
+        relatedPractice = groundingPractice;
+        relatedPracticeLabel = 'Related grounding practice';
+      }
+    } else if (
+      recommendationTarget.activity.id === PAUSE_BEFORE_SCROLL_ACTIVITY_ID &&
+      resolution.practice?.id !== 'prac_phone_checkin'
+    ) {
+      relatedPractice = practiceById.get('prac_phone_checkin') ?? null;
+      relatedPracticeLabel = 'Related phone-use practice';
+    }
+
+    return (
+      <PracticeRecommendationScreen
+        activityName={recommendationTarget.activity.title}
+        selectedChoice={recommendationTarget.selectedChoice}
+        outcomeLabel={
+          resolution.mapping?.outcomeLabel ?? recommendationTarget.outcomeLabel
+        }
+        reflectionSummary={[
+          {
+            label: 'Your reflection note',
+            value: recommendationTarget.reflectionNote,
+          },
+        ]}
+        practice={resolution.practice}
+        explanation={explanation}
+        fallbackReason={resolution.reason}
+        relatedPractice={relatedPractice}
+        relatedPracticeLabel={relatedPracticeLabel}
+        onOpenRelatedPractice={(relPractice) => {
+          const context: ActiveOutcomeContext = {
+            activityId: recommendationTarget.activity.id,
+            activityName: recommendationTarget.activity.title,
+            selectedChoice: recommendationTarget.selectedChoice,
+            outcomeId: recommendationTarget.outcomeId,
+            outcomeLabel:
+              resolution.mapping?.outcomeLabel ??
+              recommendationTarget.outcomeLabel,
+            explanation: relPractice.purpose || relPractice.description || '',
+            recommendedPracticeId: relPractice.id,
+            recommendedPracticeName: relPractice.name,
+            reflectionNote: recommendationTarget.reflectionNote.trim(),
+            skippedReflection: !recommendationTarget.reflectionNote.trim(),
+          };
+          handleStartFromRecommendation(relPractice.id, context);
+        }}
+        onMaybeLater={() => setRecommendationTarget(null)}
+        onBack={() => setRecommendationTarget(null)}
+        onExploreOtherPractices={handleExploreAllPractices}
+        onStartPractice={(practiceId) => {
+          const context: ActiveOutcomeContext = {
+            activityId: recommendationTarget.activity.id,
+            activityName: recommendationTarget.activity.title,
+            selectedChoice: recommendationTarget.selectedChoice,
+            outcomeId: recommendationTarget.outcomeId,
+            outcomeLabel:
+              resolution.mapping?.outcomeLabel ??
+              recommendationTarget.outcomeLabel,
+            explanation: explanation || resolution.practice?.description || '',
+            recommendedPracticeId: practiceId,
+            recommendedPracticeName: resolution.practice?.name ?? null,
+            reflectionNote: recommendationTarget.reflectionNote.trim(),
+            skippedReflection: !recommendationTarget.reflectionNote.trim(),
+          };
+          handleStartFromRecommendation(practiceId, context);
+        }}
+      />
+    );
+  }
+
+  const pauseScrollActivity =
+    activities.find((item) => item.id === PAUSE_BEFORE_SCROLL_ACTIVITY_ID) ??
+    null;
+
+  if (discoveryState.active && pauseScrollActivity) {
+    return (
+      <PauseBeforeYouScrollFlow
+        activity={pauseScrollActivity}
+        practices={practices}
+        state={discoveryState}
+        onUpdateState={updateDiscoveryState}
+        onExitActivity={() =>
+          updateDiscoveryState((prev) => ({
+            ...prev,
+            active: false,
+          }))
+        }
+        onStartPractice={(practiceId, context) => {
+          updateDiscoveryState((prev) => ({
+            ...prev,
+            active: true,
+            step: 'practice',
+          }));
+          handleStartFromRecommendation(practiceId, context);
+        }}
+        onExploreOtherPractices={handleExploreAllPractices}
+      />
+    );
+  }
+
   return (
     <section
       className="mx-auto flex w-full max-w-3xl flex-col gap-4"
@@ -334,9 +576,17 @@ export function ActivitiesScreen({
             return (
               <article
                 key={activity.id}
-                className="rounded-[26px] border border-white/85 bg-white/84 p-5 shadow-[0_14px_34px_rgba(12,62,36,0.12)] backdrop-blur-lg sm:p-6"
+                className="rounded-[26px] border border-white/85 bg-white/84 p-4 shadow-[0_14px_34px_rgba(12,62,36,0.12)] backdrop-blur-lg sm:p-6"
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#1f6a41]">
+                  {JOURNEY_LABELS[activity.id] ? (
+                    <>
+                      <span className="rounded-md bg-[#d9f4df] px-2 py-0.5 text-[#0b4b2c]">
+                        {JOURNEY_LABELS[activity.id]}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  ) : null}
                   <span>{activity.activityType}</span>
                   {activity.isFictionalScenario ? (
                     <>
@@ -356,7 +606,7 @@ export function ActivitiesScreen({
                   ) : null}
                 </div>
 
-                <h2 className="font-display mt-1.5 text-2xl font-bold text-[#0b4b2c]">
+                <h2 className="font-display mt-1.5 break-words text-2xl font-bold text-[#0b4b2c]">
                   {activity.title}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed font-medium text-[#1c462e] sm:text-base">
@@ -371,6 +621,43 @@ export function ActivitiesScreen({
                     {activity.instructions}
                   </p>
                 </div>
+
+                {activity.id === PAUSE_BEFORE_SCROLL_ACTIVITY_ID ? (
+                  <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-[#2c8a53]/25 bg-[#e5f4ea]/85 p-4">
+                    {(() => {
+                      const savedOption = getPauseScrollOptionById(
+                        discoveryState.selectedOptionId
+                      );
+                      return (
+                        <>
+                          {savedOption ? (
+                            <p className="text-xs font-semibold text-[#0e4b2c] sm:text-sm">
+                              Saved choice: <strong>{savedOption.optionLabel}</strong>
+                            </p>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDiscoveryState((prev) => ({
+                                ...prev,
+                                active: true,
+                                step: prev.selectedOptionId
+                                  ? prev.step
+                                  : 'situation',
+                              }))
+                            }
+                            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#1e6b42] via-[#155231] to-[#0f3f24] px-5 py-2.5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(14,61,35,0.28)] transition-transform duration-150 hover:-translate-y-0.5 sm:w-auto sm:self-start"
+                          >
+                            <span>
+                              {savedOption ? 'Continue Activity' : 'Start Activity'}
+                            </span>
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : null}
 
                 {/* Experiment / Simulation interactive block */}
                 {activity.activityType === 'Experiment/Simulation' ? (
@@ -590,21 +877,180 @@ export function ActivitiesScreen({
                           </div>
 
                           {chosenQuizOption ? (
-                            <div className="mt-3 rounded-xl border border-emerald-900/12 bg-white p-3 text-sm text-[#133a25]">
-                              {chosenQuizOption.explanation ? (
-                                <p className="leading-relaxed">
-                                  <strong className="text-[#0e4b2c]">
-                                    Gentle perspective:
-                                  </strong>{' '}
-                                  {chosenQuizOption.explanation}
-                                </p>
-                              ) : null}
-                              {quizItem.reflectionQuestion ? (
-                                <p className="mt-2 text-xs font-semibold text-[#1f6a41] sm:text-sm">
-                                  Reflection: {quizItem.reflectionQuestion}
-                                </p>
-                              ) : null}
-                            </div>
+                            (() => {
+                              const quizOutcome = getOutcomeForChoiceIndex(
+                                activity,
+                                qIdx
+                              );
+                              const outcomeId =
+                                quizOutcome?.outcomeId ?? `quiz_item_${qIdx}`;
+                              const outcomeLabel =
+                                quizOutcome?.outcomeLabel ?? quizItem.question;
+                              const noteKey = `${activity.id}:${outcomeId}`;
+                              const resolution = resolveOutcomeMapping(
+                                activity.id,
+                                outcomeId,
+                                practices
+                              );
+                              const isDismissed = Boolean(
+                                dismissedInlineRecs[noteKey]
+                              );
+
+                              return (
+                                <div className="mt-3 flex flex-col gap-2.5 rounded-xl border border-emerald-900/12 bg-white p-3.5 text-sm text-[#133a25]">
+                                  <p className="text-xs font-bold text-[#0e4b2c]">
+                                    You selected: {chosenQuizOption.label}
+                                  </p>
+                                  <p className="text-xs font-semibold text-[#1f6a41] sm:text-sm">
+                                    <strong className="text-[#0e4b2b]">
+                                      Outcome:
+                                    </strong>{' '}
+                                    {resolution.mapping?.outcomeLabel ??
+                                      outcomeLabel}
+                                  </p>
+                                  {chosenQuizOption.explanation ? (
+                                    <p className="leading-relaxed">
+                                      <strong className="text-[#0e4b2c]">
+                                        Gentle perspective:
+                                      </strong>{' '}
+                                      {chosenQuizOption.explanation}
+                                    </p>
+                                  ) : null}
+                                  {quizItem.reflectionQuestion ? (
+                                    <p className="text-xs font-semibold text-[#1f6a41] sm:text-sm">
+                                      Reflection: {quizItem.reflectionQuestion}
+                                    </p>
+                                  ) : null}
+                                  <div>
+                                    <label
+                                      htmlFor={`quiz-reflection-${activity.id}-${qIdx}`}
+                                      className="block text-xs font-bold text-[#0e4b2b]"
+                                    >
+                                      Optional reflection note
+                                    </label>
+                                    <textarea
+                                      id={`quiz-reflection-${activity.id}-${qIdx}`}
+                                      rows={2}
+                                      maxLength={280}
+                                      value={reflectionNotes[noteKey] ?? ''}
+                                      onChange={(e) =>
+                                        setReflectionNotes((prev) => ({
+                                          ...prev,
+                                          [noteKey]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="Optional short note (stays in this view only)..."
+                                      className="mt-1 w-full rounded-xl border border-emerald-900/20 bg-[#f6fbf6] px-3 py-2 text-xs text-[#0e4b2b] placeholder:text-[#5b7d69] focus:border-[#236f45] focus:outline-2 focus:outline-[#4ca368]/40 sm:text-sm"
+                                    />
+                                  </div>
+
+                                  {resolution.practice && !isDismissed ? (
+                                    <div className="flex flex-col gap-2 rounded-xl border border-[#2c8a53]/25 bg-[#e5f4ea]/90 p-3">
+                                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#1f6a41]">
+                                        <Sparkles
+                                          className="h-3.5 w-3.5 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Recommended practice</span>
+                                      </div>
+                                      <p className="font-display text-base font-bold text-[#0b4b2c]">
+                                        {resolution.practice.name}
+                                      </p>
+                                      <p className="text-xs leading-relaxed text-[#133a25]">
+                                        {resolution.mapping?.explanation ||
+                                          resolution.practice.purpose ||
+                                          resolution.practice.description}
+                                      </p>
+                                      <div className="mt-1 flex flex-wrap gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const context: ActiveOutcomeContext = {
+                                              activityId: activity.id,
+                                              activityName: activity.title,
+                                              selectedChoice:
+                                                chosenQuizOption.label,
+                                              outcomeId,
+                                              outcomeLabel:
+                                                resolution.mapping
+                                                  ?.outcomeLabel ?? outcomeLabel,
+                                              explanation:
+                                                resolution.mapping
+                                                  ?.explanation ||
+                                                resolution.practice
+                                                  ?.description ||
+                                                '',
+                                              recommendedPracticeId:
+                                                resolution.practice?.id ?? null,
+                                              recommendedPracticeName:
+                                                resolution.practice?.name ??
+                                                null,
+                                              reflectionNote: (
+                                                reflectionNotes[noteKey] ?? ''
+                                              ).trim(),
+                                              skippedReflection: !(
+                                                reflectionNotes[noteKey] ?? ''
+                                              ).trim(),
+                                            };
+                                            if (resolution.practice) {
+                                              handleStartFromRecommendation(
+                                                resolution.practice.id,
+                                                context
+                                              );
+                                            }
+                                          }}
+                                          className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#155231] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1e6b42]"
+                                        >
+                                          <span>Try This Practice</span>
+                                          <ArrowRight
+                                            className="h-3.5 w-3.5 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setDismissedInlineRecs((prev) => ({
+                                              ...prev,
+                                              [noteKey]: true,
+                                            }))
+                                          }
+                                          className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#1d643d]/25 bg-white px-4 py-2 text-xs font-bold text-[#0e4b2c] hover:bg-[#eef8ef]"
+                                        >
+                                          Maybe Later
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : isDismissed ? (
+                                    <p className="text-xs font-medium text-[#2d5b41]">
+                                      No problem — you can keep exploring at your own pace.
+                                    </p>
+                                  ) : null}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDismissedInlineRecs((prev) => ({
+                                        ...prev,
+                                        [noteKey]: false,
+                                      }));
+                                      openRecommendationForChoice(
+                                        activity,
+                                        qIdx,
+                                        chosenQuizOption.label
+                                      );
+                                    }}
+                                    className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#1d643d]/25 bg-[#f6fbf6] px-4 py-2 text-xs font-bold text-[#0e4b2c] transition-colors hover:bg-[#d9f4df] sm:w-auto sm:self-start"
+                                  >
+                                    <span>See Recommended Practice</span>
+                                    <ArrowRight
+                                      className="h-3.5 w-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  </button>
+                                </div>
+                              );
+                            })()
                           ) : null}
                         </div>
                       );
@@ -622,9 +1068,13 @@ export function ActivitiesScreen({
                       className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-[#1d643d]/25 bg-white px-4 py-2 text-xs font-bold text-[#0e4b2c] transition-colors hover:bg-[#e5f4ea]"
                     >
                       <span>
-                        {expanded
-                          ? 'Hide choices & reflection'
-                          : 'Open choices & reflection'}
+                        {activity.choicePoints.length > 0
+                          ? expanded
+                            ? 'Hide choices & reflection'
+                            : 'Open choices & reflection'
+                          : expanded
+                            ? 'Hide reflection questions'
+                            : 'Open reflection questions'}
                       </span>
                       {expanded ? (
                         <ChevronUp className="h-4 w-4" aria-hidden="true" />
@@ -668,14 +1118,202 @@ export function ActivitiesScreen({
                           </div>
                         ) : null}
 
-                        {chosenOption && activity.reflectionQuestions.length > 0 ? (
-                          <div className="rounded-2xl border border-[#2c8a53]/25 bg-[#e5f4ea]/90 p-3.5">
+                        {chosenOption ? (
+                          <div className="flex flex-col gap-2.5 rounded-2xl border border-[#2c8a53]/25 bg-[#e5f4ea]/90 p-3.5">
                             <p className="text-xs font-bold text-[#0e4b2c]">
                               You selected: {chosenOption}
                             </p>
-                            <p className="mt-1 text-sm font-semibold text-[#133a25]">
-                              Take a moment to reflect: {activity.reflectionQuestions[0]}
-                            </p>
+                            {(() => {
+                              const choiceIdx =
+                                activity.choicePoints.indexOf(chosenOption);
+                              const safeChoiceIdx =
+                                choiceIdx >= 0 ? choiceIdx : 0;
+                              const examOutcome =
+                                activity.id === 'act_exam_hall_moment'
+                                  ? EXAM_HALL_OUTCOMES[safeChoiceIdx]
+                                  : null;
+                              const pauseOutcome =
+                                activity.id === PAUSE_BEFORE_SCROLL_ACTIVITY_ID
+                                  ? PAUSE_BEFORE_SCROLL_OPTIONS[safeChoiceIdx] ??
+                                    null
+                                  : null;
+                              const outcome = getOutcomeForChoiceIndex(
+                                activity,
+                                safeChoiceIdx
+                              );
+                              const outcomeId =
+                                outcome?.outcomeId ??
+                                `${activity.id}_choice_${safeChoiceIdx}`;
+                              const noteKey = `${activity.id}:${outcomeId}`;
+                              const phoneCheckinPractice =
+                                practiceById.get('prac_phone_checkin') ?? null;
+                              const isDismissed = Boolean(
+                                dismissedInlineRecs[noteKey]
+                              );
+
+                              return (
+                                <>
+                                  {examOutcome ? (
+                                    <p className="text-sm leading-relaxed font-medium text-[#133a25]">
+                                      <strong className="text-[#0e4b2b]">
+                                        Outcome:
+                                      </strong>{' '}
+                                      {examOutcome.outcome}
+                                    </p>
+                                  ) : pauseOutcome ? (
+                                    <p className="text-sm leading-relaxed font-medium text-[#133a25]">
+                                      <strong className="text-[#0e4b2b]">
+                                        Outcome:
+                                      </strong>{' '}
+                                      {pauseOutcome.outcomeMessage}
+                                    </p>
+                                  ) : null}
+
+                                  {examOutcome ? (
+                                    <p className="text-sm font-semibold text-[#0b4b2c]">
+                                      Take a moment to reflect:{' '}
+                                      {examOutcome.reflection}
+                                    </p>
+                                  ) : pauseOutcome ? (
+                                    <p className="text-sm font-semibold text-[#0b4b2c]">
+                                      Take a moment to reflect:{' '}
+                                      {pauseOutcome.reflectionQuestion}
+                                    </p>
+                                  ) : activity.reflectionQuestions.length > 0 ? (
+                                    <p className="text-sm font-semibold text-[#133a25]">
+                                      Take a moment to reflect:{' '}
+                                      {activity.reflectionQuestions[0]}
+                                    </p>
+                                  ) : null}
+
+                                  <div>
+                                    <label
+                                      htmlFor={`choice-reflection-${activity.id}`}
+                                      className="block text-xs font-bold text-[#0e4b2b]"
+                                    >
+                                      Optional reflection note
+                                    </label>
+                                    <textarea
+                                      id={`choice-reflection-${activity.id}`}
+                                      rows={2}
+                                      maxLength={280}
+                                      value={reflectionNotes[noteKey] ?? ''}
+                                      onChange={(e) =>
+                                        setReflectionNotes((prev) => ({
+                                          ...prev,
+                                          [noteKey]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="Optional short note (for example: what stood out to you)..."
+                                      className="mt-1 w-full rounded-xl border border-emerald-900/20 bg-white px-3 py-2 text-xs text-[#0e4b2b] placeholder:text-[#5b7d69] focus:border-[#236f45] focus:outline-2 focus:outline-[#4ca368]/40 sm:text-sm"
+                                    />
+                                  </div>
+
+                                  {pauseOutcome &&
+                                  phoneCheckinPractice &&
+                                  !isDismissed ? (
+                                    <div className="flex flex-col gap-2 rounded-xl border border-[#2c8a53]/25 bg-white p-3">
+                                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#1f6a41]">
+                                        <Sparkles
+                                          className="h-3.5 w-3.5 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                        <span>Recommended practice</span>
+                                      </div>
+                                      <p className="font-display text-base font-bold text-[#0b4b2c]">
+                                        {phoneCheckinPractice.name}
+                                      </p>
+                                      <p className="text-xs leading-relaxed text-[#133a25]">
+                                        {pauseOutcome.id === 'B'
+                                          ? 'A brief check-in can help you notice what helped you protect your study time and keep that habit going.'
+                                          : 'A quick two-minute check-in helps you notice what pulled your attention and plan one small adjustment for your next study session.'}
+                                      </p>
+                                      <div className="mt-1 flex flex-wrap gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const context: ActiveOutcomeContext = {
+                                              activityId: activity.id,
+                                              activityName: activity.title,
+                                              selectedChoice: chosenOption,
+                                              outcomeId: pauseOutcome.id,
+                                              outcomeLabel:
+                                                pauseOutcome.outcomeHeading.replace(
+                                                  /^Option [A-Z]\s*[–-]\s*/,
+                                                  ''
+                                                ),
+                                              explanation:
+                                                pauseOutcome.id === 'B'
+                                                  ? 'A brief check-in can help you notice what helped you protect your study time and keep that habit going.'
+                                                  : 'A quick two-minute check-in helps you notice what pulled your attention and plan one small adjustment for your next study session.',
+                                              recommendedPracticeId:
+                                                phoneCheckinPractice.id,
+                                              recommendedPracticeName:
+                                                phoneCheckinPractice.name,
+                                              reflectionNote: (
+                                                reflectionNotes[noteKey] ?? ''
+                                              ).trim(),
+                                              skippedReflection: !(
+                                                reflectionNotes[noteKey] ?? ''
+                                              ).trim(),
+                                            };
+                                            handleStartFromRecommendation(
+                                              phoneCheckinPractice.id,
+                                              context
+                                            );
+                                          }}
+                                          className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#155231] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1e6b42]"
+                                        >
+                                          <span>Try This Practice</span>
+                                          <ArrowRight
+                                            className="h-3.5 w-3.5 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setDismissedInlineRecs((prev) => ({
+                                              ...prev,
+                                              [noteKey]: true,
+                                            }))
+                                          }
+                                          className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-[#1d643d]/25 bg-white px-4 py-2 text-xs font-bold text-[#0e4b2c] hover:bg-[#eef8ef]"
+                                        >
+                                          Maybe Later
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : pauseOutcome && isDismissed ? (
+                                    <p className="text-xs font-medium text-[#2d5b41]">
+                                      No problem — you can continue without starting a practice.
+                                    </p>
+                                  ) : null}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDismissedInlineRecs((prev) => ({
+                                        ...prev,
+                                        [noteKey]: false,
+                                      }));
+                                      openRecommendationForChoice(
+                                        activity,
+                                        safeChoiceIdx,
+                                        chosenOption
+                                      );
+                                    }}
+                                    className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#155231] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1e6b42] sm:w-auto sm:self-start"
+                                  >
+                                    <span>See Recommended Practice</span>
+                                    <ArrowRight
+                                      className="h-3.5 w-3.5 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  </button>
+                                </>
+                              );
+                            })()}
                           </div>
                         ) : null}
 
@@ -713,7 +1351,7 @@ export function ActivitiesScreen({
                     <button
                       type="button"
                       onClick={() => onOpenPractice(matchedPractice.id)}
-                      className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#155231] px-4 py-2 text-xs font-bold whitespace-nowrap text-white transition-colors hover:bg-[#1e6b42]"
+                      className="inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#155231] px-4 py-2 text-xs font-bold whitespace-nowrap text-white transition-colors hover:bg-[#1e6b42] sm:w-auto"
                     >
                       <span>Open practice</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

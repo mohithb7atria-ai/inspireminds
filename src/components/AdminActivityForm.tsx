@@ -27,11 +27,14 @@ export interface ExperimentConfig {
 export interface PracticeRecord {
   id: string;
   recordType: 'practice';
+  instructionsVersion?: number;
   name: string;
+  purpose?: string;
   description: string;
   practiceMode?: string;
   steps: string[];
   whenToUse: string;
+  followUpQuestion?: string;
   completionPrompt: string;
   reflectionPrompts?: string[];
   outcomeTags: string[];
@@ -279,7 +282,7 @@ export function AdminActivityForm({
   };
 
   return (
-    <div className="rounded-[26px] border border-white/85 bg-white/86 p-5 shadow-[0_14px_34px_rgba(12,62,36,0.14)] backdrop-blur-lg sm:p-7">
+    <div className="rounded-[26px] border border-white/85 bg-white/86 p-4 shadow-[0_14px_34px_rgba(12,62,36,0.14)] backdrop-blur-lg sm:p-7">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold tracking-wide text-[#1f6a41]">
@@ -288,6 +291,9 @@ export function AdminActivityForm({
           <h2 className="font-display mt-0.5 text-2xl font-bold text-[#0b4b2c]">
             {isEditing ? 'Edit Activity' : 'Add Activity'}
           </h2>
+          <p className="mt-1 text-xs font-medium text-[#28533b]">
+            Saved changes update the participant Activities page on this device. Clicking Cancel discards unsaved edits.
+          </p>
         </div>
         <button
           type="button"
@@ -414,7 +420,7 @@ export function AdminActivityForm({
             htmlFor="activity-instructions"
             className="text-sm font-bold text-[#0e4b2b]"
           >
-            Instructions/content <span className="text-[#8f2d22]">*</span>
+            Scenario / Instructions/content <span className="text-[#8f2d22]">*</span>
           </label>
           <textarea
             id="activity-instructions"
@@ -520,7 +526,7 @@ export function AdminActivityForm({
                 onClick={() =>
                   setQuizItems((prev) => [...prev, createEmptyQuizItem()])
                 }
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3 py-1.5 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3.5 py-2 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add quiz question</span>
@@ -547,7 +553,7 @@ export function AdminActivityForm({
                         )
                       }
                       aria-label={`Remove quiz question ${qIdx + 1}`}
-                      className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#8f3a2e]/25 px-2.5 text-xs font-bold text-[#7b2c22] hover:bg-[#fdebe7]"
+                      className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-lg border border-[#8f3a2e]/25 px-3 text-xs font-bold text-[#7b2c22] hover:bg-[#fdebe7]"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Remove</span>
@@ -561,7 +567,7 @@ export function AdminActivityForm({
                       handleQuizItemField(qIdx, 'question', e.target.value)
                     }
                     placeholder="Scenario question prompt"
-                    className="min-h-[42px] w-full rounded-xl border border-emerald-900/20 px-3 py-2 text-sm text-[#0e4b2b]"
+                    className="min-h-[44px] w-full rounded-xl border border-emerald-900/20 px-3 py-2 text-sm text-[#0e4b2b]"
                   />
 
                   <div className="flex flex-col gap-2">
@@ -583,13 +589,13 @@ export function AdminActivityForm({
                               )
                             }
                             placeholder={`Option ${oIdx + 1}`}
-                            className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-emerald-900/20 bg-white px-2.5 py-1.5 text-xs text-[#0e4b2b] sm:text-sm"
+                            className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-emerald-900/20 bg-white px-2.5 py-1.5 text-xs text-[#0e4b2b] sm:text-sm"
                           />
                           <button
                             type="button"
                             onClick={() => handleRemoveQuizOption(qIdx, oIdx)}
                             aria-label={`Remove option ${oIdx + 1}`}
-                            className="inline-flex min-h-[40px] min-w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#8f3a2e]/25 bg-white text-[#7b2c22]"
+                            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#8f3a2e]/25 bg-white text-[#7b2c22]"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -606,14 +612,14 @@ export function AdminActivityForm({
                             )
                           }
                           placeholder="Short, non-judgemental explanation after selecting"
-                          className="min-h-[38px] w-full rounded-lg border border-emerald-900/15 bg-white px-2.5 py-1.5 text-xs text-[#1c462e]"
+                          className="min-h-[44px] w-full rounded-lg border border-emerald-900/15 bg-white px-2.5 py-1.5 text-xs text-[#1c462e]"
                         />
                       </div>
                     ))}
                     <button
                       type="button"
                       onClick={() => handleAddQuizOption(qIdx)}
-                      className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 self-start rounded-full border border-[#1d643d]/25 bg-white px-3 py-1 text-xs font-bold text-[#125331] hover:bg-[#e5f4ea]"
+                      className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 self-start rounded-full border border-[#1d643d]/25 bg-white px-3.5 py-1.5 text-xs font-bold text-[#125331] hover:bg-[#e5f4ea]"
                     >
                       <Plus className="h-3 w-3" aria-hidden="true" />
                       <span>Add option</span>
@@ -631,7 +637,7 @@ export function AdminActivityForm({
                       )
                     }
                     placeholder="Reflection question shown after answering"
-                    className="min-h-[42px] w-full rounded-xl border border-emerald-900/20 px-3 py-2 text-xs text-[#0e4b2b] sm:text-sm"
+                    className="min-h-[44px] w-full rounded-xl border border-emerald-900/20 px-3 py-2 text-xs text-[#0e4b2b] sm:text-sm"
                   />
                 </div>
               ))}
@@ -648,7 +654,7 @@ export function AdminActivityForm({
             <button
               type="button"
               onClick={handleAddChoice}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3 py-1.5 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3.5 py-2 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Add choice point</span>
@@ -688,7 +694,7 @@ export function AdminActivityForm({
             <button
               type="button"
               onClick={handleAddQuestion}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3 py-1.5 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3.5 py-2 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Add reflection question</span>

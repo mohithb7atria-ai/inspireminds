@@ -1,3 +1,6 @@
+import { clearDiscoveryState } from './discoverySession.js';
+import { clearActiveOutcomeContext } from './outcomeMappings.js';
+
 export const SESSION_STORAGE_KEY = 'inspireminds_demo_nickname';
 export const DEFAULT_NICKNAME = 'Participant';
 export const MAX_NICKNAME_LENGTH = 20;
@@ -76,6 +79,8 @@ export function clearDemoSession() {
     storage.removeItem(SESSION_STORAGE_KEY);
   }
   memoryFallback = null;
+  clearDiscoveryState();
+  clearActiveOutcomeContext();
 }
 
 /**

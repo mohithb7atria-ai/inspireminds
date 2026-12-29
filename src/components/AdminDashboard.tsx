@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  LogOut,
   Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
+import { authorizeAdminAction } from '../adminAuth.js';
 import {
   deleteActivity,
   deletePractice,
@@ -16,6 +19,9 @@ import {
   updateActivity,
   updatePractice,
 } from '../contentStore.js';
+import {
+  getOutcomeMappings,
+} from '../outcomeMappings.js';
 import { ROUTES } from '../navigation.js';
 import {
   AdminActivityForm,
@@ -27,80 +33,131 @@ import {
   AdminPracticeForm,
   type PracticeSavePayload,
 } from './AdminPracticeForm';
+import {
+  AdminOutcomeMappings,
+  type OutcomeMappingRecord,
+} from './AdminOutcomeMappings';
 
 interface AdminDashboardProps {
   onNavigate: (path: string) => void;
+  onSignOutAdmin: () => void;
+  onAdminSessionExpired: (message?: string) => void;
 }
 
-type AdminTab = 'all' | 'activities' | 'practices';
+type AdminTab = 'all' | 'activities' | 'practices' | 'mappings';
 type EditorMode =
   | { kind: 'none' }
   | { kind: 'activity'; record: ActivityRecord | null }
   | { kind: 'practice'; record: PracticeRecord | null };
 
-export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
+export function AdminDashboard({
+  onNavigate,
+  onSignOutAdmin,
+  onAdminSessionExpired,
+}: AdminDashboardProps) {
   const [activities, setActivities] = useState<ActivityRecord[]>(() =>
     getActivities()
   );
   const [practices, setPractices] = useState<PracticeRecord[]>(() =>
     getPractices()
   );
+  const [mappings, setMappings] = useState<OutcomeMappingRecord[]>(() =>
+    getOutcomeMappings()
+  );
   const [activeTab, setActiveTab] = useState<AdminTab>('all');
   const [editor, setEditor] = useState<EditorMode>({ kind: 'none' });
   const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const reloadContent = () => {
     setActivities(getActivities());
     setPractices(getPractices());
+    setMappings(getOutcomeMappings());
   };
 
   const practiceNameById = new Map<string, string>(
     practices.map((item) => [item.id, item.name])
   );
 
-  const handleSaveActivity = (payload: ActivitySavePayload) => {
-    if (editor.kind === 'activity' && editor.record) {
-      updateActivity(editor.record.id, payload);
-      setFeedbackMessage(`Updated activity "${payload.title.trim()}".`);
-    } else {
-      saveActivity(payload);
-      setFeedbackMessage(`Saved activity "${payload.title.trim()}".`);
+  const handleActionError = (err: unknown) => {
+    const status =
+      typeof err === 'object' && err !== null && 'status' in err
+        ? (err as { status?: number }).status
+        : undefined;
+    const message =
+      err instanceof Error ? err.message : 'Unable to save changes right now.';
+    if (status === 401 || message.toLowerCase().includes('authorization required')) {
+      onAdminSessionExpired(message);
+      return;
     }
-    reloadContent();
-    setEditor({ kind: 'none' });
+    setFeedbackMessage(null);
+    setErrorMessage(message);
   };
 
-  const handleSavePractice = (payload: PracticeSavePayload) => {
-    if (editor.kind === 'practice' && editor.record) {
-      updatePractice(editor.record.id, payload);
-      setFeedbackMessage(`Updated practice "${payload.name.trim()}".`);
-    } else {
-      savePractice(payload);
-      setFeedbackMessage(`Saved practice "${payload.name.trim()}".`);
+  const handleSaveActivity = async (payload: ActivitySavePayload) => {
+    setErrorMessage(null);
+    const isUpdate = editor.kind === 'activity' && Boolean(editor.record);
+    try {
+      await authorizeAdminAction(isUpdate ? 'update' : 'create', 'activity');
+      if (isUpdate && editor.kind === 'activity' && editor.record) {
+        updateActivity(editor.record.id, payload);
+        setFeedbackMessage(`Updated activity "${payload.title.trim()}".`);
+      } else {
+        saveActivity(payload);
+        setFeedbackMessage(`Saved activity "${payload.title.trim()}".`);
+      }
+      reloadContent();
+      setEditor({ kind: 'none' });
+    } catch (err) {
+      handleActionError(err);
     }
-    reloadContent();
-    setEditor({ kind: 'none' });
   };
 
-  const handleConfirmDelete = (
+  const handleSavePractice = async (payload: PracticeSavePayload) => {
+    setErrorMessage(null);
+    const isUpdate = editor.kind === 'practice' && Boolean(editor.record);
+    try {
+      await authorizeAdminAction(isUpdate ? 'update' : 'create', 'practice');
+      if (isUpdate && editor.kind === 'practice' && editor.record) {
+        updatePractice(editor.record.id, payload);
+        setFeedbackMessage(`Updated practice "${payload.name.trim()}".`);
+      } else {
+        savePractice(payload);
+        setFeedbackMessage(`Saved practice "${payload.name.trim()}".`);
+      }
+      reloadContent();
+      setEditor({ kind: 'none' });
+    } catch (err) {
+      handleActionError(err);
+    }
+  };
+
+  const handleConfirmDelete = async (
     type: 'activity' | 'practice',
     id: string,
     label: string
   ) => {
-    if (type === 'activity') {
-      deleteActivity(id);
-      setFeedbackMessage(`Deleted activity "${label}".`);
-    } else {
-      deletePractice(id);
-      setFeedbackMessage(`Deleted practice "${label}".`);
+    setErrorMessage(null);
+    try {
+      await authorizeAdminAction('delete', type);
+      if (type === 'activity') {
+        deleteActivity(id);
+        setFeedbackMessage(`Deleted activity "${label}".`);
+      } else {
+        deletePractice(id);
+        setFeedbackMessage(`Deleted practice "${label}".`);
+      }
+      setConfirmDeleteKey(null);
+      reloadContent();
+    } catch (err) {
+      handleActionError(err);
     }
-    setConfirmDeleteKey(null);
-    reloadContent();
   };
 
   const showActivities = activeTab === 'all' || activeTab === 'activities';
   const showPractices = activeTab === 'all' || activeTab === 'practices';
+  const showMappings = activeTab === 'all' || activeTab === 'mappings';
 
   return (
     <section
@@ -109,20 +166,32 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     >
       {/* Top navigation & action bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => onNavigate(ROUTES.WELCOME)}
-          className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-white/80 bg-white/78 px-4 py-2 text-sm font-bold whitespace-nowrap text-[#0e4b2c] shadow-[0_6px_16px_rgba(12,60,34,0.12)] backdrop-blur-md transition-colors hover:bg-white"
-        >
-          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Participant site</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate(ROUTES.WELCOME)}
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-white/80 bg-white/78 px-4 py-2 text-sm font-bold whitespace-nowrap text-[#0e4b2c] shadow-[0_6px_16px_rgba(12,60,34,0.12)] backdrop-blur-md transition-colors hover:bg-white"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Participant site</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onSignOutAdmin}
+            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-[#8f3a2e]/25 bg-[#fff8f6]/92 px-4 py-2 text-sm font-bold whitespace-nowrap text-[#7b2c22] shadow-xs backdrop-blur-md transition-colors hover:bg-[#fdebe7]"
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Sign out</span>
+          </button>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
               setFeedbackMessage(null);
+              setErrorMessage(null);
               setConfirmDeleteKey(null);
               setEditor({ kind: 'activity', record: null });
             }}
@@ -136,6 +205,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             type="button"
             onClick={() => {
               setFeedbackMessage(null);
+              setErrorMessage(null);
               setConfirmDeleteKey(null);
               setEditor({ kind: 'practice', record: null });
             }}
@@ -167,6 +237,17 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           this browser.
         </p>
       </div>
+
+      {/* Error banner */}
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2.5 rounded-2xl border border-[#8f3a2e]/25 bg-[#fff5f3]/95 px-4 py-3 text-sm font-semibold text-[#7b2c22] shadow-xs backdrop-blur-md"
+        >
+          <AlertCircle className="h-5 w-5 shrink-0 text-[#8f2d22]" aria-hidden="true" />
+          <span>{errorMessage}</span>
+        </div>
+      ) : null}
 
       {/* Success / feedback banner */}
       {feedbackMessage ? (
@@ -203,7 +284,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       <div
         role="tablist"
         aria-label="Content sections"
-        className="grid w-full max-w-md grid-cols-3 items-center gap-1 rounded-2xl border border-white/75 bg-white/70 p-1 backdrop-blur-md"
+        className="grid w-full max-w-2xl grid-cols-2 items-center gap-1 rounded-2xl border border-white/75 bg-white/70 p-1 backdrop-blur-md sm:grid-cols-4"
       >
         {(
           [
@@ -213,6 +294,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             },
             { id: 'activities', label: `Activities (${activities.length})` },
             { id: 'practices', label: `Practices (${practices.length})` },
+            { id: 'mappings', label: `Mappings (${mappings.length})` },
           ] as const
         ).map((tab) => {
           const isSelected = activeTab === tab.id;
@@ -223,7 +305,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               role="tab"
               aria-selected={isSelected}
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[44px] min-w-0 cursor-pointer truncate rounded-xl px-2 py-2 text-[11px] font-bold whitespace-nowrap transition-all sm:px-3 sm:text-sm ${
+              className={`min-h-[44px] min-w-0 cursor-pointer truncate rounded-xl px-2 py-2 text-xs font-bold whitespace-nowrap transition-all sm:px-3 sm:text-sm ${
                 isSelected
                   ? 'bg-[#155231] text-white shadow-xs'
                   : 'text-[#124b2c] hover:bg-white/80'
@@ -348,11 +430,11 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                           Delete &ldquo;{activity.title}&rdquo;? This cannot be
                           undone.
                         </p>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteKey(null)}
-                            className="min-h-[40px] cursor-pointer rounded-full border border-emerald-950/15 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0e4b2c]"
+                            className="min-h-[44px] cursor-pointer rounded-full border border-emerald-950/15 bg-white px-4 py-2 text-xs font-bold text-[#0e4b2c]"
                           >
                             Cancel
                           </button>
@@ -365,7 +447,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                                 activity.title
                               )
                             }
-                            className="min-h-[40px] cursor-pointer rounded-full bg-[#8f2d22] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#76241b]"
+                            className="min-h-[44px] cursor-pointer rounded-full bg-[#8f2d22] px-4 py-2 text-xs font-bold text-white hover:bg-[#76241b]"
                           >
                             Confirm delete
                           </button>
@@ -429,6 +511,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                         <p className="mt-2 text-xs font-medium text-[#346147]">
                           {practice.steps.length}{' '}
                           {practice.steps.length === 1 ? 'step' : 'steps'}
+                          {practice.outcomeTags.length > 0
+                            ? ` · Tags: ${practice.outcomeTags.join(', ')}`
+                            : ''}
                           {practice.whenToUse
                             ? ` · When to use: ${practice.whenToUse}`
                             : ''}
@@ -472,11 +557,11 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                           Delete &ldquo;{practice.name}&rdquo;? This cannot be
                           undone.
                         </p>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteKey(null)}
-                            className="min-h-[40px] cursor-pointer rounded-full border border-emerald-950/15 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0e4b2c]"
+                            className="min-h-[44px] cursor-pointer rounded-full border border-emerald-950/15 bg-white px-4 py-2 text-xs font-bold text-[#0e4b2c]"
                           >
                             Cancel
                           </button>
@@ -489,7 +574,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
                                 practice.name
                               )
                             }
-                            className="min-h-[40px] cursor-pointer rounded-full bg-[#8f2d22] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#76241b]"
+                            className="min-h-[44px] cursor-pointer rounded-full bg-[#8f2d22] px-4 py-2 text-xs font-bold text-white hover:bg-[#76241b]"
                           >
                             Confirm delete
                           </button>
@@ -502,6 +587,16 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             </div>
           )}
         </section>
+      ) : null}
+      {/* Outcome-to-Practice Mapping Section */}
+      {showMappings ? (
+        <AdminOutcomeMappings
+          activities={activities}
+          practices={practices}
+          mappings={mappings}
+          onMappingsChanged={reloadContent}
+          onAdminSessionExpired={onAdminSessionExpired}
+        />
       ) : null}
     </section>
   );

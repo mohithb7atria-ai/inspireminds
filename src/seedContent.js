@@ -2,43 +2,50 @@ export const DEFAULT_PRACTICES = [
   {
     id: 'prac_grounding_breathing',
     recordType: 'practice',
+    instructionsVersion: 2,
     name: 'Brief Grounding and Breathing',
+    purpose: 'Help participants pause and notice their present surroundings.',
     description:
       'A gentle, unhurried grounding pause to help you settle into the present moment whenever things feel rushed or overwhelming.',
     practiceMode: 'grounding',
     steps: [
-      'Sit comfortably in a way that feels natural to you.',
-      'Take three gentle, comfortable breaths at your own pace—without forcing or holding your breath.',
-      'Notice the steady feeling of the chair or floor supporting you.',
-      'Quietly notice a few things you can see and hear around you.',
-      'Finish whenever you wish and return to what you were doing.',
+      'Sit comfortably or remain in a relaxed position.',
+      'Notice your feet touching the floor.',
+      'Take a comfortable, natural breath.',
+      'Slowly notice the sounds and surroundings.',
+      'Return your attention to the activity whenever you feel ready.',
     ],
     whenToUse:
       'During stressful moments, before an exam, or whenever your thoughts feel crowded.',
-    completionPrompt:
-      'What did you notice around you or in your body after taking a brief pause?',
+    followUpQuestion: 'What did you notice during this short pause?',
+    completionPrompt: 'What did you notice during this short pause?',
     reflectionPrompts: [],
     outcomeTags: ['grounding', 'calm', 'self-awareness'],
     publishStatus: 'Published',
     createdAt: '2026-12-01T09:00:00.000Z',
-    updatedAt: '2026-12-01T09:00:00.000Z',
+    updatedAt: '2026-12-25T09:00:00.000Z',
   },
   {
     id: 'prac_three_line_journal',
     recordType: 'practice',
+    instructionsVersion: 2,
     name: 'Three-Line Reflection Journal',
+    purpose:
+      'Help participants reflect on thoughts, choices and daily experiences.',
     description:
       'A brief three-prompt reflection to notice patterns in your thoughts, feelings, and everyday choices without judgement.',
     practiceMode: 'journal',
     steps: [
-      'Take a quiet minute at the end of a study block or day.',
-      'Write one short line for each of the three reflection prompts below.',
-      'Choose whether you want to save the entry locally on this device or simply reflect silently.',
+      'Open the reflection activity.',
+      'Write one thing you noticed today.',
+      'Write one thing that influenced your decision.',
+      'Write one small action you might try next time.',
+      'Finish whenever you are ready.',
     ],
     whenToUse:
       'After a challenging assignment, feedback conversation, or at the end of the day.',
-    completionPrompt:
-      'Save your three-line reflection locally only if you choose (avoid personal details).',
+    followUpQuestion: 'What is one thing you would like to remember?',
+    completionPrompt: 'What is one thing you would like to remember?',
     reflectionPrompts: [
       'What happened today?',
       'What did I notice about my thoughts, feelings or actions?',
@@ -47,24 +54,28 @@ export const DEFAULT_PRACTICES = [
     outcomeTags: ['reflection', 'self-awareness', 'confidence'],
     publishStatus: 'Published',
     createdAt: '2026-12-01T09:05:00.000Z',
-    updatedAt: '2026-12-01T09:05:00.000Z',
+    updatedAt: '2026-12-25T09:05:00.000Z',
   },
   {
     id: 'prac_phone_checkin',
     recordType: 'practice',
+    instructionsVersion: 2,
     name: 'Two-Minute Phone-Use Check-in',
+    purpose: 'Help participants notice their phone-use habits and attention.',
     description:
       'A quick, practical check-in to notice what pulls your attention away during study and decide one gentle adjustment.',
     practiceMode: 'checkin',
     steps: [
-      'Pause briefly after noticing you picked up your phone mid-task.',
-      'Note what you originally planned to work on.',
-      'Name what distracted you and decide your next small step.',
+      'Pause and notice your current phone-use situation.',
+      'Think about what made you pick up your phone.',
+      'Notice whether it was planned or unplanned.',
+      'Consider one small adjustment for your next study session.',
+      'Finish the check-in whenever you are ready.',
     ],
     whenToUse:
       'Right after getting pulled into notifications or scrolling during a study session.',
-    completionPrompt:
-      'Record your quick phone-use check-in below if you would like to keep a local note.',
+    followUpQuestion: 'What might help you use your phone more intentionally?',
+    completionPrompt: 'What might help you use your phone more intentionally?',
     reflectionPrompts: [
       'What were you planning to do?',
       'What distracted you?',
@@ -73,7 +84,7 @@ export const DEFAULT_PRACTICES = [
     outcomeTags: ['phone-use', 'focus', 'habits'],
     publishStatus: 'Published',
     createdAt: '2026-12-01T09:10:00.000Z',
-    updatedAt: '2026-12-01T09:10:00.000Z',
+    updatedAt: '2026-12-25T09:10:00.000Z',
   },
 ];
 

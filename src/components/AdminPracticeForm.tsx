@@ -8,10 +8,12 @@ import type { PracticeRecord } from './AdminActivityForm';
 
 export interface PracticeSavePayload {
   name: string;
+  purpose: string;
   description: string;
   practiceMode: string;
   steps: string[];
   whenToUse: string;
+  followUpQuestion: string;
   completionPrompt: string;
   reflectionPrompts: string[];
   outcomeTags: string;
@@ -32,6 +34,7 @@ export function AdminPracticeForm({
   const isEditing = Boolean(initialRecord);
 
   const [name, setName] = useState(initialRecord?.name ?? '');
+  const [purpose, setPurpose] = useState(initialRecord?.purpose ?? '');
   const [description, setDescription] = useState(
     initialRecord?.description ?? ''
   );
@@ -42,6 +45,9 @@ export function AdminPracticeForm({
     initialRecord?.steps?.length ? initialRecord.steps : ['']
   );
   const [whenToUse, setWhenToUse] = useState(initialRecord?.whenToUse ?? '');
+  const [followUpQuestion, setFollowUpQuestion] = useState(
+    initialRecord?.followUpQuestion ?? initialRecord?.completionPrompt ?? ''
+  );
   const [completionPrompt, setCompletionPrompt] = useState(
     initialRecord?.completionPrompt ?? ''
   );
@@ -84,10 +90,12 @@ export function AdminPracticeForm({
     event.preventDefault();
     const payload: PracticeSavePayload = {
       name,
+      purpose,
       description,
       practiceMode,
       steps,
       whenToUse,
+      followUpQuestion,
       completionPrompt,
       reflectionPrompts,
       outcomeTags,
@@ -107,7 +115,7 @@ export function AdminPracticeForm({
   };
 
   return (
-    <div className="rounded-[26px] border border-white/85 bg-white/86 p-5 shadow-[0_14px_34px_rgba(12,62,36,0.14)] backdrop-blur-lg sm:p-7">
+    <div className="rounded-[26px] border border-white/85 bg-white/86 p-4 shadow-[0_14px_34px_rgba(12,62,36,0.14)] backdrop-blur-lg sm:p-7">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold tracking-wide text-[#1f6a41]">
@@ -116,6 +124,9 @@ export function AdminPracticeForm({
           <h2 className="font-display mt-0.5 text-2xl font-bold text-[#0b4b2c]">
             {isEditing ? 'Edit Practice' : 'Add Practice'}
           </h2>
+          <p className="mt-1 text-xs font-medium text-[#28533b]">
+            Saved changes update the participant Practices page on this device. Clicking Cancel discards unsaved edits.
+          </p>
         </div>
         <button
           type="button"
@@ -155,6 +166,24 @@ export function AdminPracticeForm({
               {errors.name}
             </p>
           ) : null}
+        </div>
+
+        {/* Purpose */}
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="practice-purpose"
+            className="text-sm font-bold text-[#0e4b2b]"
+          >
+            Purpose (optional)
+          </label>
+          <input
+            id="practice-purpose"
+            type="text"
+            value={purpose}
+            onChange={(e) => setPurpose(e.target.value)}
+            placeholder="e.g. Help participants pause and notice their surroundings."
+            className="min-h-[46px] w-full rounded-xl border border-emerald-900/20 bg-white px-3.5 py-2 text-sm text-[#0e4b2b] placeholder:text-[#5b7d69] focus:border-[#236f45] focus:outline-2 focus:outline-[#4ca368]/40 sm:text-base"
+          />
         </div>
 
         {/* Description */}
@@ -218,7 +247,7 @@ export function AdminPracticeForm({
             <button
               type="button"
               onClick={handleAddStep}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3 py-1.5 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3.5 py-2 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Add step</span>
@@ -264,7 +293,7 @@ export function AdminPracticeForm({
             <button
               type="button"
               onClick={() => setReflectionPrompts((prev) => [...prev, ''])}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3 py-1.5 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1d643d]/30 bg-white px-3.5 py-2 text-xs font-bold whitespace-nowrap text-[#125331] transition-colors hover:bg-[#e5f4ea]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Add prompt</span>
@@ -319,6 +348,24 @@ export function AdminPracticeForm({
             value={whenToUse}
             onChange={(e) => setWhenToUse(e.target.value)}
             placeholder="e.g. Before starting a challenging task or study block"
+            className="min-h-[46px] w-full rounded-xl border border-emerald-900/20 bg-white px-3.5 py-2 text-sm text-[#0e4b2b] placeholder:text-[#5b7d69] focus:border-[#236f45] focus:outline-2 focus:outline-[#4ca368]/40 sm:text-base"
+          />
+        </div>
+
+        {/* Optional follow-up question */}
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="practice-followup-question"
+            className="text-sm font-bold text-[#0e4b2b]"
+          >
+            Optional follow-up question
+          </label>
+          <input
+            id="practice-followup-question"
+            type="text"
+            value={followUpQuestion}
+            onChange={(e) => setFollowUpQuestion(e.target.value)}
+            placeholder="e.g. What did you notice during this short pause?"
             className="min-h-[46px] w-full rounded-xl border border-emerald-900/20 bg-white px-3.5 py-2 text-sm text-[#0e4b2b] placeholder:text-[#5b7d69] focus:border-[#236f45] focus:outline-2 focus:outline-[#4ca368]/40 sm:text-base"
           />
         </div>

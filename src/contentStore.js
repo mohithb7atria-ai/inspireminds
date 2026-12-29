@@ -1,9 +1,17 @@
 import { DEFAULT_ACTIVITIES, DEFAULT_PRACTICES } from './seedContent.js';
+import {
+  removeMappingsForDeletedActivity,
+  removeMappingsForDeletedPractice,
+  syncMappingNamesForActivity,
+  syncMappingNamesForPractice,
+} from './outcomeMappings.js';
+import { assertAdminAccess } from './adminAuth.js';
 
 export const ACTIVITIES_STORAGE_KEY = 'inspireminds_content_activities_v1';
 export const PRACTICES_STORAGE_KEY = 'inspireminds_content_practices_v1';
 export const CONTENT_SEEDED_KEY = 'inspireminds_content_seeded_v1';
 export const PRACTICE_ENTRIES_STORAGE_KEY = 'inspireminds_practice_entries_v1';
+export const PRACTICE_LOGS_STORAGE_KEY = 'inspireminds_practice_logs_v1';
 
 export const ACTIVITY_TYPES = [
   'Game/Challenge',
@@ -19,6 +27,7 @@ const memoryFallback = {
   practices: null,
   seeded: null,
   practiceEntries: null,
+  practiceLogs: null,
 };
 
 function getLocalStorage() {
@@ -109,6 +118,50 @@ export function ensureInitialContentSeeded() {
   } else {
     memoryFallback.seeded = '1';
   }
+}
+
+/**
+ * Non-destructively upgrades the 3 built-in default practices when a browser
+ * already has v1 seeded records without Task 4 purpose, 5-step instructions,
+ * or optional follow-up questions. Never overwrites custom practices.
+ */
+function ensureDefaultPracticeInstructionsUpgraded() {
+  const existingPractices = readList(PRACTICES_STORAGE_KEY, 'practices');
+  if (existingPractices.length === 0) {
+    return existingPractices;
+  }
+
+  const defaultById = new Map(DEFAULT_PRACTICES.map((item) => [item.id, item]));
+  let changed = false;
+
+  const upgraded = existingPractices.map((item) => {
+    const template = defaultById.get(item?.id);
+    if (!template) {
+      return item;
+    }
+    const currentVersion =
+      typeof item.instructionsVersion === 'number'
+        ? item.instructionsVersion
+        : 1;
+    if (currentVersion >= (template.instructionsVersion || 2)) {
+      return item;
+    }
+    changed = true;
+    return {
+      ...item,
+      instructionsVersion: template.instructionsVersion,
+      purpose: item.purpose || template.purpose,
+      steps: template.steps,
+      followUpQuestion: item.followUpQuestion || template.followUpQuestion,
+      completionPrompt: template.completionPrompt,
+      updatedAt: template.updatedAt,
+    };
+  });
+
+  if (changed) {
+    writeList(PRACTICES_STORAGE_KEY, 'practices', upgraded);
+  }
+  return upgraded;
 }
 
 export function parseOutcomeTags(rawTags) {
@@ -281,6 +334,7 @@ export function getPublishedActivities() {
 }
 
 export function saveActivity(input) {
+  assertAdminAccess('create activities');
   ensureInitialContentSeeded();
   const validation = validateActivityInput(input);
   if (!validation.valid) {
@@ -323,6 +377,7 @@ export function saveActivity(input) {
 }
 
 export function updateActivity(id, input) {
+  assertAdminAccess('edit activities');
   ensureInitialContentSeeded();
   const validation = validateActivityInput(input);
   if (!validation.valid) {
@@ -370,19 +425,24 @@ export function updateActivity(id, input) {
   });
 
   writeList(ACTIVITIES_STORAGE_KEY, 'activities', nextList);
+  if (updatedRecord) {
+    syncMappingNamesForActivity(updatedRecord);
+  }
   return updatedRecord;
 }
 
 export function deleteActivity(id) {
+  assertAdminAccess('delete activities');
   ensureInitialContentSeeded();
   const current = getActivities();
   const nextList = current.filter((item) => item.id !== id);
   writeList(ACTIVITIES_STORAGE_KEY, 'activities', nextList);
+  removeMappingsForDeletedActivity(id);
 }
 
 export function getPractices() {
   ensureInitialContentSeeded();
-  return readList(PRACTICES_STORAGE_KEY, 'practices');
+  return ensureDefaultPracticeInstructionsUpgraded();
 }
 
 export function getPublishedPractices() {
@@ -397,6 +457,7 @@ export function getPracticeById(id) {
 }
 
 export function savePractice(input) {
+  assertAdminAccess('create practices');
   ensureInitialContentSeeded();
   const validation = validatePracticeInput(input);
   if (!validation.valid) {
@@ -407,7 +468,9 @@ export function savePractice(input) {
   const record = {
     id: generateId('prac'),
     recordType: 'practice',
+    instructionsVersion: 2,
     name: input.name.trim(),
+    purpose: typeof input.purpose === 'string' ? input.purpose.trim() : '',
     description: input.description.trim(),
     practiceMode:
       typeof input.practiceMode === 'string' && input.practiceMode.trim()
@@ -416,6 +479,10 @@ export function savePractice(input) {
     steps: sanitizeStringList(input.steps),
     whenToUse:
       typeof input.whenToUse === 'string' ? input.whenToUse.trim() : '',
+    followUpQuestion:
+      typeof input.followUpQuestion === 'string'
+        ? input.followUpQuestion.trim()
+        : '',
     completionPrompt:
       typeof input.completionPrompt === 'string'
         ? input.completionPrompt.trim()
@@ -435,6 +502,7 @@ export function savePractice(input) {
 }
 
 export function updatePractice(id, input) {
+  assertAdminAccess('edit practices');
   ensureInitialContentSeeded();
   const validation = validatePracticeInput(input);
   if (!validation.valid) {
@@ -452,7 +520,12 @@ export function updatePractice(id, input) {
     updatedRecord = {
       ...item,
       recordType: 'practice',
+      instructionsVersion: 2,
       name: input.name.trim(),
+      purpose:
+        typeof input.purpose === 'string'
+          ? input.purpose.trim()
+          : item.purpose || '',
       description: input.description.trim(),
       practiceMode:
         typeof input.practiceMode === 'string' && input.practiceMode.trim()
@@ -461,6 +534,10 @@ export function updatePractice(id, input) {
       steps: sanitizeStringList(input.steps),
       whenToUse:
         typeof input.whenToUse === 'string' ? input.whenToUse.trim() : '',
+      followUpQuestion:
+        typeof input.followUpQuestion === 'string'
+          ? input.followUpQuestion.trim()
+          : item.followUpQuestion || '',
       completionPrompt:
         typeof input.completionPrompt === 'string'
           ? input.completionPrompt.trim()
@@ -476,10 +553,14 @@ export function updatePractice(id, input) {
   });
 
   writeList(PRACTICES_STORAGE_KEY, 'practices', nextList);
+  if (updatedRecord) {
+    syncMappingNamesForPractice(updatedRecord);
+  }
   return updatedRecord;
 }
 
 export function deletePractice(id) {
+  assertAdminAccess('delete practices');
   ensureInitialContentSeeded();
   const currentPractices = getPractices();
   const nextPractices = currentPractices.filter((item) => item.id !== id);
@@ -493,6 +574,7 @@ export function deletePractice(id) {
       : act
   );
   writeList(ACTIVITIES_STORAGE_KEY, 'activities', updatedActivities);
+  removeMappingsForDeletedPractice(id);
 }
 
 /**
@@ -534,4 +616,81 @@ export function deletePracticeEntry(entryId) {
   const current = readList(PRACTICE_ENTRIES_STORAGE_KEY, 'practiceEntries');
   const next = current.filter((item) => item.id !== entryId);
   writeList(PRACTICE_ENTRIES_STORAGE_KEY, 'practiceEntries', next);
+}
+
+/**
+ * Repeatable Practice History log (TS2171).
+ * Every log appends a new record with a unique ID and never overwrites prior entries.
+ * Returns entries sorted newest first.
+ * @param {string} [practiceId]
+ */
+export function getPracticeLogs(practiceId) {
+  const all = readList(PRACTICE_LOGS_STORAGE_KEY, 'practiceLogs');
+  const sorted = [...all].sort((a, b) => {
+    const timeA = Date.parse(a?.timestamp || a?.createdAt || '') || 0;
+    const timeB = Date.parse(b?.timestamp || b?.createdAt || '') || 0;
+    return timeB - timeA;
+  });
+  if (!practiceId) {
+    return sorted;
+  }
+  return sorted.filter((entry) => entry.practiceId === practiceId);
+}
+
+/**
+ * Appends a unique practice log entry to localStorage without overwriting any existing entry.
+ * @param {{ practiceId: string, practiceName: string, journeyName?: string, activityId?: string, activityName?: string, checkIn?: string, followUpQuestion?: string, status?: 'completed' | 'skipped', timestamp?: string }} payload
+ */
+export function logPracticeCompletion(payload) {
+  const practiceId =
+    typeof payload?.practiceId === 'string' ? payload.practiceId.trim() : '';
+  const practiceName =
+    typeof payload?.practiceName === 'string' ? payload.practiceName.trim() : '';
+  if (!practiceId || !practiceName) {
+    return null;
+  }
+
+  const journeyName =
+    typeof payload?.journeyName === 'string' ? payload.journeyName.trim() : '';
+  const activityId =
+    typeof payload?.activityId === 'string' ? payload.activityId.trim() : '';
+  const activityName =
+    typeof payload?.activityName === 'string' ? payload.activityName.trim() : '';
+  const checkIn =
+    typeof payload?.checkIn === 'string' ? payload.checkIn.trim() : '';
+  const followUpQuestion =
+    typeof payload?.followUpQuestion === 'string'
+      ? payload.followUpQuestion.trim()
+      : '';
+  const status = payload?.status === 'skipped' ? 'skipped' : 'completed';
+  const timestamp =
+    typeof payload?.timestamp === 'string' && !Number.isNaN(Date.parse(payload.timestamp))
+      ? payload.timestamp
+      : new Date().toISOString();
+
+  const entry = {
+    id: generateId('log'),
+    practiceId,
+    practiceName,
+    journeyName,
+    activityId,
+    activityName,
+    timestamp,
+    checkIn,
+    followUpQuestion,
+    status,
+  };
+
+  const current = readList(PRACTICE_LOGS_STORAGE_KEY, 'practiceLogs');
+  writeList(PRACTICE_LOGS_STORAGE_KEY, 'practiceLogs', [entry, ...current]);
+  return entry;
+}
+
+/**
+ * @param {string} logId
+ */
+export function deletePracticeLog(logId) {
+  const current = readList(PRACTICE_LOGS_STORAGE_KEY, 'practiceLogs');
+  const next = current.filter((item) => item.id !== logId);
+  writeList(PRACTICE_LOGS_STORAGE_KEY, 'practiceLogs', next);
 }
