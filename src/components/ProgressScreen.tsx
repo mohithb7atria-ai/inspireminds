@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { deletePracticeLog, getPracticeLogs } from '../contentStore.js';
+import { DailyJournalSection } from './DailyJournalSection';
 
 interface ProgressScreenProps {
   onBackHome: () => void;
@@ -344,6 +345,9 @@ export function ProgressScreen({
           </div>
         </div>
       </article>
+
+      {/* Daily Guided Reflection Journal */}
+      <DailyJournalSection />
 
       {/* Practice History Section */}
       <div className="flex flex-col gap-3">

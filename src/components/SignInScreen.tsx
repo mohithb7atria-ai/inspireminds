@@ -75,7 +75,7 @@ export function SignInScreen({ onBack, onSubmitNickname }: SignInScreenProps) {
             />
             <div className="flex items-baseline justify-between gap-3">
               <p id="nickname-helper" className="text-xs font-medium text-[#2c5a3f] sm:text-sm">
-                Up to 20 characters. Not a real name.
+                Up to 20 characters. Sample name shown—not a real name.
               </p>
               <span
                 className="shrink-0 text-xs font-bold text-[#2c5a3f] tabular-nums"

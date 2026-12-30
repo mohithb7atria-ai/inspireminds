@@ -135,7 +135,7 @@ export function PracticeRecommendationScreen({
             <button
               type="button"
               onClick={() => onStartPractice(practice.id)}
-              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#1e6b42] via-[#155231] to-[#0f3f24] px-6 py-2.5 text-sm font-bold whitespace-nowrap text-white shadow-[0_10px_24px_rgba(14,61,35,0.28)] transition-transform duration-150 hover:-translate-y-0.5"
+              className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#1e6b42] via-[#155231] to-[#0f3f24] px-6 py-2.5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(14,61,35,0.28)] transition-transform duration-150 hover:-translate-y-0.5 sm:w-auto"
             >
               <span>Try This Practice</span>
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -144,7 +144,7 @@ export function PracticeRecommendationScreen({
             <button
               type="button"
               onClick={onMaybeLater ?? onBack}
-              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-full border border-[#1d643d]/25 bg-white px-5 py-2.5 text-sm font-bold whitespace-nowrap text-[#0e4b2c] hover:bg-[#eef8ef]"
+              className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-full border border-[#1d643d]/25 bg-white px-5 py-2.5 text-sm font-bold text-[#0e4b2c] hover:bg-[#eef8ef] sm:w-auto"
             >
               Maybe Later
             </button>

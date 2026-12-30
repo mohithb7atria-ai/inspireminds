@@ -108,6 +108,7 @@ export function PracticesScreen({
     {}
   );
   const [savedNotice, setSavedNotice] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState<Record<string, string>>({});
   const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({});
   const [entriesVersion, setEntriesVersion] = useState(0);
   const [logsVersion, setLogsVersion] = useState(0);
@@ -217,33 +218,47 @@ export function PracticesScreen({
     const checkIn = followUpNotes[practice.id] ?? '';
     const journey = getJourneyMeta(practice);
 
-    const created = logPracticeCompletion({
-      practiceId: practice.id,
-      practiceName: practice.name,
-      journeyName: journey.journeyName,
-      activityId: journey.activityId,
-      activityName: journey.activityName,
-      checkIn,
-      followUpQuestion: followUp,
-      status: phase === 'skipped' ? 'skipped' : 'completed',
-    });
-
-    if (created) {
-      const typedRecord: PracticeLogRecord = {
-        ...created,
-        status: created.status === 'skipped' ? 'skipped' : 'completed',
-      };
-      setLastLoggedById((prev) => ({ ...prev, [practice.id]: typedRecord }));
-      setFollowUpNotes((prev) => ({ ...prev, [practice.id]: '' }));
-      setCheckedIds((prev) => ({ ...prev, [practice.id]: true }));
-      setSavedNotice((prev) => ({
-        ...prev,
-        [practice.id]: journey.journeyName
-          ? `Entry saved locally on this device (${journey.journeyName}).`
-          : 'Saved locally on this device only.',
-      }));
-      setLogsVersion((v) => v + 1);
+    let created = null;
+    try {
+      created = logPracticeCompletion({
+        practiceId: practice.id,
+        practiceName: practice.name,
+        journeyName: journey.journeyName,
+        activityId: journey.activityId,
+        activityName: journey.activityName,
+        checkIn,
+        followUpQuestion: followUp,
+        status: phase === 'skipped' ? 'skipped' : 'completed',
+      });
+    } catch {
+      created = null;
     }
+
+    if (!created) {
+      setSavedNotice((prev) => ({ ...prev, [practice.id]: '' }));
+      setSaveError((prev) => ({
+        ...prev,
+        [practice.id]:
+          'Could not save this practice entry on your device. Check browser storage settings and try again.',
+      }));
+      return;
+    }
+
+    const typedRecord: PracticeLogRecord = {
+      ...created,
+      status: created.status === 'skipped' ? 'skipped' : 'completed',
+    };
+    setSaveError((prev) => ({ ...prev, [practice.id]: '' }));
+    setLastLoggedById((prev) => ({ ...prev, [practice.id]: typedRecord }));
+    setFollowUpNotes((prev) => ({ ...prev, [practice.id]: '' }));
+    setCheckedIds((prev) => ({ ...prev, [practice.id]: true }));
+    setSavedNotice((prev) => ({
+      ...prev,
+      [practice.id]: journey.journeyName
+        ? `Entry saved locally on this device (${journey.journeyName}).`
+        : 'Saved locally on this device only.',
+    }));
+    setLogsVersion((v) => v + 1);
   };
 
   const handleSaveEntry = (practice: PracticeRecord) => {
@@ -256,16 +271,29 @@ export function PracticesScreen({
     const journey = getJourneyMeta(practice);
 
     // Save structured local prompt notes when provided
+    let promptSaveFailed = false;
     if (prompts.length > 0 && hasPromptText) {
       const payload = prompts.map((prompt, idx) => ({
         prompt,
         answer: answers[idx] ?? '',
       }));
-      savePracticeEntry(practice.id, payload);
-      setPromptAnswers((prev) => ({
-        ...prev,
-        [practice.id]: prompts.map(() => ''),
-      }));
+      try {
+        const savedPromptEntry = savePracticeEntry(practice.id, payload);
+        if (!savedPromptEntry) {
+          promptSaveFailed = true;
+        }
+      } catch {
+        promptSaveFailed = true;
+      }
+      if (promptSaveFailed) {
+        setSavedNotice((prev) => ({ ...prev, [practice.id]: '' }));
+        setSaveError((prev) => ({
+          ...prev,
+          [practice.id]:
+            'Could not save your reflection note on this device. Check browser storage settings and try again.',
+        }));
+        return;
+      }
       setEntriesVersion((v) => v + 1);
     }
 
@@ -277,27 +305,47 @@ export function PracticesScreen({
     const checkIn = [promptSummary, optionalNote].filter(Boolean).join(' — ');
 
     // Always append a unique repeatable entry to Practice History (optional check-in may be blank)
-    const createdLog = logPracticeCompletion({
-      practiceId: practice.id,
-      practiceName: practice.name,
-      journeyName: journey.journeyName,
-      activityId: journey.activityId,
-      activityName: journey.activityName,
-      checkIn,
-      followUpQuestion: followUp,
-      status: 'completed',
-    });
-
-    if (createdLog) {
-      const typedRecord: PracticeLogRecord = {
-        ...createdLog,
-        status: createdLog.status === 'skipped' ? 'skipped' : 'completed',
-      };
-      setLastLoggedById((prev) => ({ ...prev, [practice.id]: typedRecord }));
-      setFollowUpNotes((prev) => ({ ...prev, [practice.id]: '' }));
-      setLogsVersion((v) => v + 1);
+    let createdLog = null;
+    try {
+      createdLog = logPracticeCompletion({
+        practiceId: practice.id,
+        practiceName: practice.name,
+        journeyName: journey.journeyName,
+        activityId: journey.activityId,
+        activityName: journey.activityName,
+        checkIn,
+        followUpQuestion: followUp,
+        status: 'completed',
+      });
+    } catch {
+      createdLog = null;
     }
 
+    if (!createdLog) {
+      setSavedNotice((prev) => ({ ...prev, [practice.id]: '' }));
+      setSaveError((prev) => ({
+        ...prev,
+        [practice.id]:
+          'Could not save this practice entry on your device. Check browser storage settings and try again.',
+      }));
+      return;
+    }
+
+    if (prompts.length > 0 && hasPromptText) {
+      setPromptAnswers((prev) => ({
+        ...prev,
+        [practice.id]: prompts.map(() => ''),
+      }));
+    }
+
+    const typedRecord: PracticeLogRecord = {
+      ...createdLog,
+      status: createdLog.status === 'skipped' ? 'skipped' : 'completed',
+    };
+    setSaveError((prev) => ({ ...prev, [practice.id]: '' }));
+    setLastLoggedById((prev) => ({ ...prev, [practice.id]: typedRecord }));
+    setFollowUpNotes((prev) => ({ ...prev, [practice.id]: '' }));
+    setLogsVersion((v) => v + 1);
     setCheckedIds((prev) => ({
       ...prev,
       [practice.id]: true,
@@ -338,7 +386,7 @@ export function PracticesScreen({
               ? onBackToActivity
               : onBackHome
           }
-          className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 self-start rounded-full border border-white/80 bg-white/78 px-4 py-2 text-sm font-bold whitespace-nowrap text-[#0e4b2c] shadow-[0_6px_16px_rgba(12,60,34,0.12)] backdrop-blur-md transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
+          className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 self-start rounded-full border border-white/80 bg-white/78 px-4 py-2 text-sm font-bold text-[#0e4b2c] shadow-[0_6px_16px_rgba(12,60,34,0.12)] backdrop-blur-md transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
@@ -352,7 +400,7 @@ export function PracticesScreen({
           <button
             type="button"
             onClick={onExploreAllPractices}
-            className="inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-white/80 bg-white/78 px-4 py-2 text-xs font-bold whitespace-nowrap text-[#0e4b2c] shadow-[0_6px_16px_rgba(12,60,34,0.08)] backdrop-blur-md transition-colors hover:bg-white"
+            className="inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-white/80 bg-white/78 px-4 py-2 text-xs font-bold text-[#0e4b2c] shadow-[0_6px_16px_rgba(12,60,34,0.08)] backdrop-blur-md transition-colors hover:bg-white"
           >
             Explore other practices
           </button>
@@ -513,7 +561,7 @@ export function PracticesScreen({
                   </div>
                 ) : null}
 
-                <h2 className="font-display mt-1 text-2xl font-bold text-[#0b4b2c]">
+                <h2 className="font-display mt-1 break-words text-2xl font-bold text-[#0b4b2c]">
                   {practice.name}
                 </h2>
 
@@ -1025,6 +1073,10 @@ export function PracticesScreen({
                           ...prev,
                           [practice.id]: '',
                         }));
+                        setSaveError((prev) => ({
+                          ...prev,
+                          [practice.id]: '',
+                        }));
                       }}
                       aria-pressed={isChecked}
                       className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
@@ -1040,6 +1092,15 @@ export function PracticesScreen({
                       </span>
                     </button>
                   </div>
+
+                  {saveError[practice.id] ? (
+                    <div
+                      role="alert"
+                      className="mt-2.5 rounded-xl border border-[#8f3a2e]/25 bg-[#fff5f3] px-3.5 py-2.5 text-xs font-semibold text-[#7b2c22]"
+                    >
+                      {saveError[practice.id]}
+                    </div>
+                  ) : null}
 
                   {savedNotice[practice.id] || isChecked ? (
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">

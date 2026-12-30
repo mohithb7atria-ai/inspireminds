@@ -12,6 +12,7 @@ export const PRACTICES_STORAGE_KEY = 'inspireminds_content_practices_v1';
 export const CONTENT_SEEDED_KEY = 'inspireminds_content_seeded_v1';
 export const PRACTICE_ENTRIES_STORAGE_KEY = 'inspireminds_practice_entries_v1';
 export const PRACTICE_LOGS_STORAGE_KEY = 'inspireminds_practice_logs_v1';
+export const JOURNAL_ENTRIES_STORAGE_KEY = 'inspireminds_daily_journal_v1';
 
 export const ACTIVITY_TYPES = [
   'Game/Challenge',
@@ -28,6 +29,7 @@ const memoryFallback = {
   seeded: null,
   practiceEntries: null,
   practiceLogs: null,
+  journalEntries: null,
 };
 
 function getLocalStorage() {
@@ -693,4 +695,66 @@ export function deletePracticeLog(logId) {
   const current = readList(PRACTICE_LOGS_STORAGE_KEY, 'practiceLogs');
   const next = current.filter((item) => item.id !== logId);
   writeList(PRACTICE_LOGS_STORAGE_KEY, 'practiceLogs', next);
+}
+
+/**
+ * Daily Guided Reflection Journal (stored strictly on this device).
+ * Multiple entries per day are preserved and returned newest first.
+ */
+export function getJournalEntries() {
+  const all = readList(JOURNAL_ENTRIES_STORAGE_KEY, 'journalEntries');
+  return [...all].sort((a, b) => {
+    const timeA = Date.parse(a?.createdAt || '') || 0;
+    const timeB = Date.parse(b?.createdAt || '') || 0;
+    return timeB - timeA;
+  });
+}
+
+/**
+ * Saves a guided daily journal reflection entry locally on this device.
+ * Returns null if all prompt responses are empty.
+ * @param {{ theme?: string, mood?: string, responses: Array<{ prompt: string, answer: string }>, createdAt?: string }} payload
+ */
+export function saveJournalEntry(payload) {
+  const cleanedResponses = Array.isArray(payload?.responses)
+    ? payload.responses
+        .map((item) => ({
+          prompt: typeof item?.prompt === 'string' ? item.prompt.trim() : '',
+          answer: typeof item?.answer === 'string' ? item.answer.trim() : '',
+        }))
+        .filter((item) => item.prompt.length > 0 && item.answer.length > 0)
+    : [];
+
+  if (cleanedResponses.length === 0) {
+    return null;
+  }
+
+  const now =
+    typeof payload?.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(payload.createdAt))
+      ? new Date(payload.createdAt)
+      : new Date();
+  const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  const entry = {
+    id: generateId('journal'),
+    dateKey,
+    theme: typeof payload?.theme === 'string' ? payload.theme.trim() : '',
+    mood: typeof payload?.mood === 'string' ? payload.mood.trim() : '',
+    responses: cleanedResponses,
+    createdAt: now.toISOString(),
+  };
+
+  const current = readList(JOURNAL_ENTRIES_STORAGE_KEY, 'journalEntries');
+  writeList(JOURNAL_ENTRIES_STORAGE_KEY, 'journalEntries', [entry, ...current]);
+  return entry;
+}
+
+/**
+ * @param {string} entryId
+ */
+export function deleteJournalEntry(entryId) {
+  const current = readList(JOURNAL_ENTRIES_STORAGE_KEY, 'journalEntries');
+  const next = current.filter((item) => item.id !== entryId);
+  writeList(JOURNAL_ENTRIES_STORAGE_KEY, 'journalEntries', next);
 }

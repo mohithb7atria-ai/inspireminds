@@ -57,6 +57,9 @@ export function WelcomeScreen({ onEnterDemo }: WelcomeScreenProps) {
             </h2>
             <p className="mt-0.5 text-sm leading-snug font-medium text-[#1c462e]">
               There is no real account. Nothing you enter leaves this device.
+              Scenarios, sample names, and simulated entries are fictional
+              examples—this prototype does not provide professional
+              mental-health treatment.
             </p>
           </div>
         </div>

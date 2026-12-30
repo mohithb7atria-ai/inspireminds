@@ -1,16 +1,22 @@
 import { ArrowLeft, Info, LogOut } from 'lucide-react';
 import { getNicknameInitial } from '../session.js';
+import {
+  ReminderSchedulerCard,
+  type ReminderRecord,
+} from './ReminderSchedulerCard';
 
 interface ProfileScreenProps {
   nickname: string;
   onBackHome: () => void;
   onLeaveDemo: () => void;
+  onTestReminder?: (reminder: ReminderRecord) => void;
 }
 
 export function ProfileScreen({
   nickname,
   onBackHome,
   onLeaveDemo,
+  onTestReminder,
 }: ProfileScreenProps) {
   const initial = getNicknameInitial(nickname);
 
@@ -100,6 +106,8 @@ export function ProfileScreen({
           </button>
         </div>
       </div>
+
+      <ReminderSchedulerCard onTestReminder={onTestReminder} />
     </section>
   );
 }

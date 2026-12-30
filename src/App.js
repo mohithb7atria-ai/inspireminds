@@ -32,6 +32,13 @@ import {
   logoutAdmin,
   verifyAdminSession,
 } from './adminAuth.js';
+import {
+  getDueReminders,
+  getLocalMinuteKey,
+  getReminderTargetCopy,
+  markReminderFired,
+  sendBrowserNotification,
+} from './reminderStore.js';
 import { MountainBackdrop } from './components/NatureArtwork';
 
 /**
@@ -44,6 +51,7 @@ export function App({ initialPath } = {}) {
     isAdminAuthorized()
   );
   const [adminNotice, setAdminNotice] = useState(null);
+  const [activeReminderBanner, setActiveReminderBanner] = useState(null);
   const [focusedPracticeId, setFocusedPracticeId] = useState(null);
   const [activeOutcomeContext, setActiveOutcomeContext] = useState(() =>
     loadActiveOutcomeContext()
@@ -174,6 +182,43 @@ export function App({ initialPath } = {}) {
   const isAdminRoute = currentPath === ROUTES.ADMIN;
   const activeTab = getActiveNavTab(currentPath);
 
+  const showReminderAlert = useCallback((reminder, isTest = false) => {
+    const copy = getReminderTargetCopy(reminder?.target);
+    const body = reminder?.label?.trim() ? reminder.label.trim() : copy.body;
+    const title = isTest ? `Reminder preview: ${copy.title}` : copy.title;
+    sendBrowserNotification(title, body);
+    setActiveReminderBanner({
+      id: `${reminder?.id || 'preview'}_${Date.now()}`,
+      target: reminder?.target || 'both',
+      title,
+      body,
+      actionLabel: copy.actionLabel,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (isAdminRoute || !isDemoAuthenticated()) {
+      return undefined;
+    }
+
+    const checkDue = () => {
+      const now = new Date();
+      const due = getDueReminders(now);
+      if (due.length === 0) {
+        return;
+      }
+      const minuteKey = getLocalMinuteKey(now);
+      for (const reminder of due) {
+        markReminderFired(reminder.id, minuteKey);
+      }
+      showReminderAlert(due[0], false);
+    };
+
+    checkDue();
+    const timer = window.setInterval(checkDue, 15000);
+    return () => window.clearInterval(timer);
+  }, [isAdminRoute, nickname, showReminderAlert]);
+
   useEffect(() => {
     if (!isAdminRoute || !adminAuthenticated) {
       return;
@@ -220,6 +265,7 @@ export function App({ initialPath } = {}) {
         nickname: nickname || 'Participant',
         onBackHome: () => navigate(ROUTES.HOME),
         onLeaveDemo: handleLeaveDemo,
+        onTestReminder: (reminder) => showReminderAlert(reminder, true),
       });
       break;
 
@@ -295,6 +341,62 @@ export function App({ initialPath } = {}) {
           ? 'relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-2 pb-10 sm:px-6 sm:pt-4'
           : 'relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-2 pb-[calc(6.75rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pt-4 sm:pb-28',
       },
+      activeReminderBanner && !isAdminRoute
+        ? createElement(
+            'div',
+            {
+              role: 'status',
+              'aria-live': 'polite',
+              className:
+                'mb-4 flex flex-col gap-3 rounded-2xl border border-[#2c8a53]/35 bg-white/94 p-4 shadow-[0_10px_28px_rgba(12,62,36,0.16)] backdrop-blur-lg sm:flex-row sm:items-center sm:justify-between',
+            },
+            createElement(
+              'div',
+              { className: 'min-w-0 flex-1' },
+              createElement(
+                'p',
+                { className: 'text-sm font-bold text-[#0b4b2c]' },
+                activeReminderBanner.title
+              ),
+              createElement(
+                'p',
+                { className: 'mt-0.5 text-xs leading-relaxed font-medium text-[#235437] sm:text-sm' },
+                activeReminderBanner.body
+              )
+            ),
+            createElement(
+              'div',
+              { className: 'flex flex-wrap items-center gap-2' },
+              createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => {
+                    const targetRoute =
+                      activeReminderBanner.target === 'practice'
+                        ? ROUTES.PRACTICES
+                        : ROUTES.PROGRESS;
+                    setActiveReminderBanner(null);
+                    navigate(targetRoute);
+                  },
+                  className:
+                    'inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155231] px-4 py-2 text-xs font-bold whitespace-nowrap text-white hover:bg-[#1e6b42]',
+                },
+                activeReminderBanner.actionLabel
+              ),
+              createElement(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => setActiveReminderBanner(null),
+                  className:
+                    'inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-emerald-950/15 bg-[#f3faf4] px-4 py-2 text-xs font-bold whitespace-nowrap text-[#0e4b2c] hover:bg-[#e5f4ea]',
+                },
+                'Dismiss'
+              )
+            )
+          )
+        : null,
       screenElement,
       createElement(
         'footer',
@@ -303,35 +405,13 @@ export function App({ initialPath } = {}) {
           'div',
           {
             className:
-              'mx-auto flex max-w-2xl flex-col items-center gap-2.5',
+              'mx-auto inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl border border-white/20 bg-[#0d3820]/78 px-3.5 py-2 text-xs leading-relaxed text-[#f0fbf2] shadow-sm backdrop-blur-md',
           },
           createElement(
-            'div',
-            {
-              className:
-                'inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl border border-white/20 bg-[#0d3820]/78 px-3.5 py-2 text-xs leading-relaxed text-[#f0fbf2] shadow-sm backdrop-blur-md',
-            },
-            createElement(
-              'span',
-              null,
-              'InspireMinds supports self-discovery and reflection and is not therapy or medical advice.'
-            )
-          ),
-          !isAdminRoute
-            ? createElement(
-                'a',
-                {
-                  href: ROUTES.ADMIN,
-                  onClick: (event) => {
-                    event.preventDefault();
-                    navigate(ROUTES.ADMIN);
-                  },
-                  className:
-                    'inline-flex min-h-[44px] items-center justify-center rounded-full border border-[#155231]/25 bg-white/92 px-5 py-2 text-sm font-bold text-[#0b4b2c] shadow-[0_6px_18px_rgba(12,60,34,0.16)] backdrop-blur-md transition-colors hover:bg-[#e5f4ea] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-900',
-                },
-                'Admin Login'
-              )
-            : null
+            'span',
+            null,
+            'InspireMinds supports self-discovery and reflection and is not therapy or medical advice.'
+          )
         )
       )
     ),

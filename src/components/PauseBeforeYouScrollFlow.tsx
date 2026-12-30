@@ -162,7 +162,7 @@ export function PauseBeforeYouScrollFlow({
 
         <h1
           id="pause-scroll-heading"
-          className="font-display mt-1 text-2xl font-bold text-[#0b4b2c] sm:text-3xl"
+          className="font-display mt-1 break-words text-2xl font-bold text-[#0b4b2c] sm:text-3xl"
         >
           {activity.title}
         </h1>
@@ -170,6 +170,9 @@ export function PauseBeforeYouScrollFlow({
           className="mt-2.5 h-1.5 w-14 rounded-full bg-[#3ca85a]"
           aria-hidden="true"
         />
+        <p className="mt-2 text-xs font-semibold text-[#2b583d]">
+          Sample fictional scenario for self-discovery and reflection.
+        </p>
 
         {/* Step progress bar */}
         <nav

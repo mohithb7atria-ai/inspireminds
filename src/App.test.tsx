@@ -1994,18 +1994,18 @@ describe('InspireMinds – Personal Growth Framework', () => {
       }
     });
 
-    it('opens the protected Administrator Sign-in screen from the clearly visible header and footer Admin Login links without exposing Content Management', async () => {
+    it('opens the protected Administrator Sign-in screen from the top header Admin link only (no bottom footer link)', async () => {
       const user = userEvent.setup();
       window.sessionStorage.setItem(SESSION_STORAGE_KEY, 'Asha');
-      const { unmount } = render(<App initialPath="/home" />);
+      render(<App initialPath="/home" />);
 
       const adminLinks = screen.getAllByRole('link', { name: /Admin Login/i });
-      expect(adminLinks).toHaveLength(2);
-      for (const link of adminLinks) {
-        expect(link).toHaveAttribute('href', '/admin');
-      }
+      expect(adminLinks).toHaveLength(1);
+      expect(adminLinks[0]).toHaveAttribute('href', '/admin');
+      expect(adminLinks[0].closest('header')).not.toBeNull();
+      const footer = document.querySelector('footer') as HTMLElement;
+      expect(within(footer).queryByRole('link', { name: /Admin Login/i })).not.toBeInTheDocument();
 
-      // Header link opens protected gate
       await user.click(adminLinks[0]);
       expect(
         await screen.findByRole('heading', { name: 'Administrator Sign-in' })
@@ -2019,15 +2019,6 @@ describe('InspireMinds – Personal Growth Framework', () => {
       expect(
         screen.queryByRole('link', { name: /Admin Login/i })
       ).not.toBeInTheDocument();
-      unmount();
-
-      // Footer link also opens protected gate
-      render(<App initialPath="/home" />);
-      const footerLink = screen.getAllByRole('link', { name: /Admin Login/i })[1];
-      await user.click(footerLink);
-      expect(
-        await screen.findByRole('heading', { name: 'Administrator Sign-in' })
-      ).toBeInTheDocument();
     });
 
     it('blocks unauthenticated access to /admin and blocks direct content mutation helpers', async () => {
@@ -2537,6 +2528,204 @@ describe('InspireMinds – Personal Growth Framework', () => {
       expect(screen.getByTestId('total-practice-days')).toHaveTextContent('2 days');
       expect(
         screen.getByText(/Ready for a fresh start\? One practice today restarts your streak/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('Daily Guided Reflection Journal on Progress page', () => {
+    it('prevents saving blank entries with a gentle inline validation message', async () => {
+      const user = userEvent.setup();
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, 'Asha');
+      render(<App initialPath="/progress" />);
+
+      expect(
+        screen.getByRole('heading', { name: 'Daily Guided Reflection Journal' })
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Save Journal Entry/i }));
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /Write a short reflection in at least one prompt before saving/i
+      );
+      expect(screen.queryByText(/Saved Journal Entries/i)).not.toBeInTheDocument();
+    });
+
+    it('rotates prompts, saves optional check-in word and reflections, persists across refresh, and supports inline delete', async () => {
+      const user = userEvent.setup();
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, 'Asha');
+      const firstMount = render(<App initialPath="/progress" />);
+
+      const initialThemeText = screen.getByText(/Today's theme:/i).textContent;
+      await user.click(screen.getByRole('button', { name: /Try another prompt/i }));
+      expect(screen.getByText(/Today's theme:/i).textContent).not.toBe(
+        initialThemeText
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Focused' }));
+      const firstPromptBox = document.getElementById(
+        'daily-journal-prompt-0'
+      ) as HTMLTextAreaElement;
+      await user.type(
+        firstPromptBox,
+        'Paused for two breaths before starting revision.'
+      );
+
+      await user.click(screen.getByRole('button', { name: /Save Journal Entry/i }));
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /Saved to your Daily Journal on this device only/i
+      );
+      expect(
+        screen.getByText('Paused for two breaths before starting revision.')
+      ).toBeInTheDocument();
+      expect(screen.getByText('Saved Journal Entries (1)')).toBeInTheDocument();
+
+      // Refresh check
+      firstMount.unmount();
+      render(<App initialPath="/progress" />);
+      expect(screen.getByText('Saved Journal Entries (1)')).toBeInTheDocument();
+      expect(
+        screen.getByText('Paused for two breaths before starting revision.')
+      ).toBeInTheDocument();
+      const savedCard = document.querySelector(
+        '[data-journal-entry-id]'
+      ) as HTMLElement;
+      expect(within(savedCard).getByText('Focused')).toBeInTheDocument();
+
+      // Inline delete confirmation
+      await user.click(within(savedCard).getByRole('button', { name: /Delete/i }));
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+      await user.click(
+        within(savedCard).getByRole('button', { name: /Confirm delete/i })
+      );
+      expect(screen.queryByText(/Saved Journal Entries/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Paused for two breaths before starting revision.')
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Daily Reminder Notification Scheduler on Profile page', () => {
+    it('creates, persists, toggles, previews with in-app banner, and deletes a scheduled reminder', async () => {
+      const user = userEvent.setup();
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, 'Asha');
+      const firstMount = render(<App initialPath="/profile" />);
+
+      expect(
+        screen.getByRole('heading', { name: 'Daily Reminder Scheduler' })
+      ).toBeInTheDocument();
+
+      const timeInput = screen.getByLabelText(/Reminder time/i) as HTMLInputElement;
+      await user.clear(timeInput);
+      await user.type(timeInput, '19:30');
+      await user.type(
+        screen.getByLabelText(/Short note/i),
+        'Take two breaths before evening study.'
+      );
+      await user.click(screen.getByRole('button', { name: 'Daily Reflection' }));
+      await user.click(screen.getByRole('button', { name: 'Weekdays' }));
+      await user.click(screen.getByRole('button', { name: /Save Reminder/i }));
+
+      expect(
+        screen.getByText(/Scheduled daily reminder for 7:30 PM \(Weekdays\)/i)
+      ).toBeInTheDocument();
+      expect(screen.getByText('Scheduled Reminders (1)')).toBeInTheDocument();
+      expect(
+        screen.getByText('Take two breaths before evening study.')
+      ).toBeInTheDocument();
+
+      // Refresh check
+      firstMount.unmount();
+      render(<App initialPath="/profile" />);
+      expect(screen.getByText('Scheduled Reminders (1)')).toBeInTheDocument();
+      const row = document.querySelector('[data-reminder-id]') as HTMLElement;
+      expect(within(row).getByText('7:30 PM')).toBeInTheDocument();
+      expect(within(row).getByText('Weekdays')).toBeInTheDocument();
+
+      // Test alert shows the live in-app banner
+      await user.click(within(row).getByRole('button', { name: /Test alert/i }));
+      expect(
+        screen.getByText(/Reminder preview: Time for a quiet reflection/i)
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /^Dismiss$/i }));
+      expect(
+        screen.queryByText(/Reminder preview: Time for a quiet reflection/i)
+      ).not.toBeInTheDocument();
+
+      // Toggle Off -> Paused
+      await user.click(within(row).getByRole('button', { name: /^On$/i }));
+      expect(within(row).getByText('Paused')).toBeInTheDocument();
+
+      // Inline delete confirmation
+      await user.click(within(row).getByRole('button', { name: /Remove/i }));
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+      await user.click(
+        within(row).getByRole('button', { name: /Confirm remove/i })
+      );
+      expect(screen.getByText('Scheduled Reminders (0)')).toBeInTheDocument();
+    });
+
+    it('matches due reminders by local day/time and deduplicates within the same minute', async () => {
+      const { getDueReminders, getLocalMinuteKey } = await import('./reminderStore.js');
+      const sampleTime = new Date(2026, 11, 29, 8, 15, 0); // Tuesday, 08:15
+      const reminders = [
+        { id: 'r1', time: '08:15', days: [2], target: 'both', enabled: true },
+        { id: 'r2', time: '08:15', days: [3], target: 'both', enabled: true },
+        { id: 'r3', time: '08:15', days: [2], target: 'practice', enabled: false },
+      ];
+
+      expect(getDueReminders(sampleTime, reminders, {}).map((r) => r.id)).toEqual(['r1']);
+      expect(
+        getDueReminders(sampleTime, reminders, {
+          r1: getLocalMinuteKey(sampleTime),
+        })
+      ).toEqual([]);
+    });
+  });
+
+  describe('Save Failure Honesty & Prototype Safety Disclosures', () => {
+    it('shows an error alert instead of a fake success message when localStorage fails during practice saving', async () => {
+      const user = userEvent.setup();
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, 'Asha');
+      render(<App initialPath="/practices" />);
+
+      const groundingCard = screen
+        .getByRole('heading', { name: 'Brief Grounding and Breathing' })
+        .closest('article') as HTMLElement;
+
+      const setItemSpy = vi
+        .spyOn(Storage.prototype, 'setItem')
+        .mockImplementation(() => {
+          throw new Error('QuotaExceededError');
+        });
+
+      try {
+        await user.click(
+          within(groundingCard).getByRole('button', {
+            name: /Save Entry on This Device/i,
+          })
+        );
+        expect(within(groundingCard).getByRole('alert')).toHaveTextContent(
+          /Could not save this practice entry on your device/i
+        );
+        expect(
+          within(groundingCard).queryByText(/Saved locally on this device only/i)
+        ).not.toBeInTheDocument();
+      } finally {
+        setItemSpy.mockRestore();
+      }
+    });
+
+    it('clearly discloses prototype status, fictional/sample content, and the verbatim non-therapy disclaimer', () => {
+      render(<App initialPath="/" />);
+      expect(screen.getByText(/This is a demo\./i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/does not provide professional mental-health treatment/i)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Scenarios, sample names, and simulated entries are fictional/i)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'InspireMinds supports self-discovery and reflection and is not therapy or medical advice.'
+        )
       ).toBeInTheDocument();
     });
   });
