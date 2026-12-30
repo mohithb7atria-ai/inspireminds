@@ -176,6 +176,7 @@ export function ProgressScreen({
     getPracticeLogs()
   );
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     setLogs(getPracticeLogs());
@@ -190,9 +191,16 @@ export function ProgressScreen({
   const streakMessage = getStreakMessage(streak);
 
   const handleConfirmDelete = (logId: string) => {
-    deletePracticeLog(logId);
-    setConfirmDeleteId(null);
-    setLogs(getPracticeLogs());
+    try {
+      deletePracticeLog(logId);
+      setDeleteError(null);
+      setConfirmDeleteId(null);
+      setLogs(getPracticeLogs());
+    } catch {
+      setDeleteError(
+        'Could not remove this entry from device storage. Check browser storage settings and try again.'
+      );
+    }
   };
 
   return (
@@ -364,6 +372,15 @@ export function ProgressScreen({
             </span>
           ) : null}
         </div>
+
+        {deleteError ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#8f3a2e]/25 bg-[#fff5f3] px-4 py-3 text-xs font-semibold text-[#7b2c22] sm:text-sm"
+          >
+            {deleteError}
+          </div>
+        ) : null}
 
         {logs.length === 0 ? (
           <div className="rounded-[26px] border border-white/85 bg-white/84 p-5 shadow-[0_14px_34px_rgba(12,62,36,0.14)] backdrop-blur-lg sm:p-7">

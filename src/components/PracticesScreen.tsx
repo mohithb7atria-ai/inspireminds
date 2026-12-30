@@ -358,9 +358,18 @@ export function PracticesScreen({
     }));
   };
 
-  const handleDeleteEntry = (entryId: string) => {
-    deletePracticeEntry(entryId);
-    setEntriesVersion((v) => v + 1);
+  const handleDeleteEntry = (practiceId: string, entryId: string) => {
+    try {
+      deletePracticeEntry(entryId);
+      setSaveError((prev) => ({ ...prev, [practiceId]: '' }));
+      setEntriesVersion((v) => v + 1);
+    } catch {
+      setSaveError((prev) => ({
+        ...prev,
+        [practiceId]:
+          'Could not delete this note on your device. Check browser storage settings and try again.',
+      }));
+    }
   };
 
   const entriesByPractice = (practiceId: string): PracticeEntryRecord[] => {
@@ -1138,8 +1147,8 @@ export function PracticesScreen({
                           key={entry.id}
                           className="rounded-xl border border-emerald-950/10 bg-white p-3"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex flex-col gap-1.5 text-xs text-[#133a25]">
+                          <div className="flex flex-wrap items-start justify-between gap-2 sm:flex-nowrap">
+                            <div className="flex min-w-0 flex-1 flex-col gap-1.5 break-words text-xs text-[#133a25]">
                               {entry.responses
                                 .filter((r) => r.answer.length > 0)
                                 .map((resp, rIdx) => (
@@ -1153,7 +1162,7 @@ export function PracticesScreen({
                             </div>
                             <button
                               type="button"
-                              onClick={() => handleDeleteEntry(entry.id)}
+                              onClick={() => handleDeleteEntry(practice.id, entry.id)}
                               aria-label="Delete saved entry"
                               className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-red-700/20 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800 hover:bg-red-100"
                             >

@@ -17,6 +17,7 @@ import {
   getPublishedActivities,
   getPublishedPractices,
 } from '../contentStore.js';
+import { DEFAULT_ACTIVITIES } from '../seedContent.js';
 import {
   PAUSE_BEFORE_SCROLL_ACTIVITY_ID,
   PAUSE_BEFORE_SCROLL_OPTIONS,
@@ -1169,22 +1170,56 @@ export function ActivitiesScreen({
                                     </p>
                                   ) : null}
 
-                                  {examOutcome ? (
-                                    <p className="text-sm font-semibold text-[#0b4b2c]">
-                                      Take a moment to reflect:{' '}
-                                      {examOutcome.reflection}
-                                    </p>
-                                  ) : pauseOutcome ? (
-                                    <p className="text-sm font-semibold text-[#0b4b2c]">
-                                      Take a moment to reflect:{' '}
-                                      {pauseOutcome.reflectionQuestion}
-                                    </p>
-                                  ) : activity.reflectionQuestions.length > 0 ? (
-                                    <p className="text-sm font-semibold text-[#133a25]">
-                                      Take a moment to reflect:{' '}
-                                      {activity.reflectionQuestions[0]}
-                                    </p>
-                                  ) : null}
+                                  {(() => {
+                                    const defaultActivity =
+                                      DEFAULT_ACTIVITIES.find(
+                                        (item) => item.id === activity.id
+                                      ) ?? null;
+                                    const liveFirstRef = (
+                                      activity.reflectionQuestions[0] ?? ''
+                                    ).trim();
+                                    const defaultFirstRef = (
+                                      defaultActivity?.reflectionQuestions?.[0] ??
+                                      ''
+                                    ).trim();
+                                    const hasCustomRef =
+                                      liveFirstRef.length > 0 &&
+                                      liveFirstRef !== defaultFirstRef;
+
+                                    if (hasCustomRef) {
+                                      return (
+                                        <p className="text-sm font-semibold text-[#0b4b2c]">
+                                          Take a moment to reflect:{' '}
+                                          {liveFirstRef}
+                                        </p>
+                                      );
+                                    }
+                                    if (examOutcome) {
+                                      return (
+                                        <p className="text-sm font-semibold text-[#0b4b2c]">
+                                          Take a moment to reflect:{' '}
+                                          {examOutcome.reflection}
+                                        </p>
+                                      );
+                                    }
+                                    if (pauseOutcome) {
+                                      return (
+                                        <p className="text-sm font-semibold text-[#0b4b2c]">
+                                          Take a moment to reflect:{' '}
+                                          {pauseOutcome.reflectionQuestion}
+                                        </p>
+                                      );
+                                    }
+                                    if (liveFirstRef) {
+                                      return (
+                                        <p className="text-sm font-semibold text-[#133a25]">
+                                          Take a moment to reflect:{' '}
+                                          {liveFirstRef}
+                                        </p>
+                                      );
+                                    }
+                                    return null;
+                                  })()}
 
                                   <div>
                                     <label
@@ -1351,7 +1386,7 @@ export function ActivitiesScreen({
                     <button
                       type="button"
                       onClick={() => onOpenPractice(matchedPractice.id)}
-                      className="inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#155231] px-4 py-2 text-xs font-bold whitespace-nowrap text-white transition-colors hover:bg-[#1e6b42] sm:w-auto"
+                      className="inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#155231] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#1e6b42] sm:w-auto"
                     >
                       <span>Open practice</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

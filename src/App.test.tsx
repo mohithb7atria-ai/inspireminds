@@ -2728,5 +2728,43 @@ describe('InspireMinds – Personal Growth Framework', () => {
         )
       ).toBeInTheDocument();
     });
+
+    it('shows admin-edited reflection question on The Exam Hall Moment choice panel instead of stale hardcoded text', async () => {
+      const user = userEvent.setup();
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, 'Asha');
+      const { setAdminToken } = await import('./adminAuth.js');
+      const { getActivities, updateActivity } = await import('./contentStore.js');
+
+      setAdminToken('test-admin-token', 'setup');
+      const exam = getActivities().find((a) => a.id === 'act_exam_hall_moment');
+      expect(exam).toBeDefined();
+      updateActivity(exam.id, {
+        ...exam,
+        reflectionQuestions: [
+          'What physical cue did you notice first (admin updated)?',
+          ...(exam.reflectionQuestions?.slice(1) ?? []),
+        ],
+      });
+
+      render(<App initialPath="/activities" />);
+      const examCard = screen
+        .getByRole('heading', { name: 'The Exam Hall Moment' })
+        .closest('article') as HTMLElement;
+      await user.click(
+        within(examCard).getByRole('button', {
+          name: /Open choices & reflection/i,
+        })
+      );
+      await user.click(
+        within(examCard).getByRole('button', {
+          name: 'Pause, take a comfortable breath and think.',
+        })
+      );
+      expect(
+        within(examCard).getByText(
+          /Take a moment to reflect:\s*What physical cue did you notice first \(admin updated\)\?/i
+        )
+      ).toBeInTheDocument();
+    });
   });
 });
